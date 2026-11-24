@@ -15,22 +15,29 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * Upgrade steps for AI SCORM Voiceover.
+ * AI SCORM Voiceover - upgrade steps.
  *
  * @package    local_chirpvoice
- * @copyright  2026 AI Grader
+ * @copyright  2026 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 /**
- * Upgrade plugin schema.
+ * Upgrade the local_chirpvoice plugin.
  *
- * @param int $oldversion Previous version number.
- * @return bool True when upgrade steps succeed.
+ * @param int $oldversion The version being upgraded from.
+ * @return bool
  */
 function xmldb_local_chirpvoice_upgrade($oldversion) {
-    if ($oldversion < 2026072600) {
-        upgrade_plugin_savepoint(true, 2026072600, 'local', 'chirpvoice');
+    if ($oldversion < 2026112403) {
+        // Version 1.1.44: no database schema changes; capability context updated in db/access.php.
+        upgrade_plugin_savepoint(true, 2026112403, 'local', 'chirpvoice');
     }
+
+    if ($oldversion < 2026112404) {
+        // Version 1.1.45: release number bump only, no database changes.
+        upgrade_plugin_savepoint(true, 2026112404, 'local', 'chirpvoice');
+    }
+
     return true;
 }

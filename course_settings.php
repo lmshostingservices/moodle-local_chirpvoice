@@ -15,13 +15,10 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * AI SCORM Voiceover - Teacher course accent setting
+ * AI SCORM Voiceover - course voice and accent settings for teachers.
  *
- * Allows teachers (moodle/course:manageactivities) to choose which speaking
- * accent the voiceover plays in for their course. The available options are
- * always limited to what the site administrator has enabled.
- *
- * Access: /local/chirpvoice/course_settings.php?courseid=X
+ * Teachers with moodle/course:manageactivities choose the voice and speaking accent
+ * used by the voiceover in their course, from the options the administrator has enabled.
  *
  * @package    local_chirpvoice
  * @copyright  2026 AI Grader
@@ -29,262 +26,153 @@
  */
 
 require_once(__DIR__ . '/../../config.php');
-require_once($CFG->libdir . '/adminlib.php');
+
+use local_chirpvoice\options;
 
 $courseid = required_param('courseid', PARAM_INT);
-$saved    = optional_param('saved', 0, PARAM_INT);
+$saved = optional_param('saved', 0, PARAM_BOOL);
 
-$course  = $DB->get_record('course', ['id' => $courseid], '*', MUST_EXIST);
-$context = context_course::instance($courseid);
+$course = get_course($courseid);
+$context = context_course::instance($course->id);
 
 require_login($course);
 require_capability('moodle/course:manageactivities', $context);
 
-$PAGE->set_url(new moodle_url('/local/chirpvoice/course_settings.php', ['courseid' => $courseid]));
+$pageurl = new moodle_url('/local/chirpvoice/course_settings.php', ['courseid' => $course->id]);
+$PAGE->set_url($pageurl);
 $PAGE->set_context($context);
-$PAGE->set_course($course);
+$PAGE->set_pagelayout('incourse');
 $PAGE->set_title(get_string('coursesettingstitle', 'local_chirpvoice'));
-$PAGE->set_heading($course->fullname);
+$PAGE->set_heading(format_string($course->fullname, true, ['context' => $context]));
 
-// Voice options.
-$allvoiceoptions = [
-    'Aoede'  => 'Aoede — warm, natural narrator',
-    'Charon' => 'Charon — clear, authoritative',
-    'Fenrir' => 'Fenrir — deep, measured',
-    'Kore'   => 'Kore — calm, professional',
-    'Leda'   => 'Leda — gentle, friendly',
-    'Orus'   => 'Orus — steady, precise',
-    'Puck'   => 'Puck — energetic, engaging',
-    'Zephyr' => 'Zephyr — bright, upbeat',
-];
+// Options the administrator has enabled.
+$allowedvoices = options::allowed_voices();
+$allowedlangs = options::allowed_languages();
+$voicenames = array_intersect_key(options::voice_options(), array_flip($allowedvoices));
+$langnames = array_intersect_key(options::language_options(), array_flip($allowedlangs));
 
-// Gender grouping for the course settings dropdown.
-$voicegenders = [
-    'Female' => ['Aoede', 'Kore', 'Leda', 'Zephyr'],
-    'Male'   => ['Charon', 'Fenrir', 'Orus', 'Puck'],
-];
+// Current values: the saved course setting, else the site default, else the first allowed option.
+$existing = options::course_settings($course->id);
 
-// Filter to admin-allowed voices only.
-$adminallowedvoicesraw = get_config('local_chirpvoice', 'allowedvoices');
-if (!empty($adminallowedvoicesraw)) {
-    $adminallowedvoices = array_filter(array_map('trim', explode(',', $adminallowedvoicesraw)));
-    $adminallowedvoices = array_values(array_intersect($adminallowedvoices, array_keys($allvoiceoptions)));
-} else {
-    $adminallowedvoices = array_keys($allvoiceoptions);
-}
-if (empty($adminallowedvoices)) {
-    $adminallowedvoices = ['Aoede'];
-}
-$displayvoices = array_intersect_key($allvoiceoptions, array_flip($adminallowedvoices));
-
-// All language options (master list).
-$alllanguageoptions = [
-    'en-AU' => 'English (Australia)',
-    'en-US' => 'English (United States)',
-    'en-GB' => 'English (United Kingdom)',
-    'fr-FR' => 'French (France)',
-    'de-DE' => 'German (Germany)',
-    'es-ES' => 'Spanish (Spain)',
-    'es-US' => 'Spanish (United States)',
-    'ja-JP' => 'Japanese (Japan)',
-    'ko-KR' => 'Korean (South Korea)',
-    'pt-BR' => 'Portuguese (Brazil)',
-    'zh-CN' => 'Chinese (Simplified)',
-    'zh-TW' => 'Chinese (Traditional)',
-    'ar-XA' => 'Arabic',
-    'hi-IN' => 'Hindi (India)',
-    'it-IT' => 'Italian (Italy)',
-    'nl-NL' => 'Dutch (Netherlands)',
-    'pl-PL' => 'Polish (Poland)',
-    'ru-RU' => 'Russian (Russia)',
-    'sv-SE' => 'Swedish (Sweden)',
-    'tr-TR' => 'Turkish (Turkey)',
-    'uk-UA' => 'Ukrainian (Ukraine)',
-    'vi-VN' => 'Vietnamese (Vietnam)',
-    'th-TH' => 'Thai (Thailand)',
-    'id-ID' => 'Indonesian (Indonesia)',
-    'ms-MY' => 'Malay (Malaysia)',
-    'fil-PH' => 'Filipino (Philippines)',
-    'cs-CZ' => 'Czech (Czech Republic)',
-    'da-DK' => 'Danish (Denmark)',
-    'fi-FI' => 'Finnish (Finland)',
-    'nb-NO' => 'Norwegian (Norway)',
-    'hu-HU' => 'Hungarian (Hungary)',
-];
-
-// Filter to admin-allowed languages only.
-$adminallowedraw = get_config('local_chirpvoice', 'allowedlanguages');
-if (!empty($adminallowedraw)) {
-    $adminallowed = array_filter(array_map('trim', explode(',', $adminallowedraw)));
-    $adminallowed = array_values(array_intersect($adminallowed, array_keys($alllanguageoptions)));
-} else {
-    $adminallowed = ['en-AU', 'en-US', 'en-GB'];
-}
-if (empty($adminallowed)) {
-    $adminallowed = ['en-AU'];
+$currentvoice = options::course_voice($course->id);
+if ($currentvoice === '') {
+    $sitevoice = get_config('local_chirpvoice', 'voice') ?: 'Aoede';
+    $currentvoice = in_array($sitevoice, $allowedvoices, true) ? $sitevoice : $allowedvoices[0];
 }
 
-// Build display map (only admin-allowed languages shown).
-$displayoptions = array_intersect_key($alllanguageoptions, array_flip($adminallowed));
-
-// Current saved settings for this course.
-$existing = $DB->get_record('local_chirpvoice_course_settings', ['courseid' => $courseid]);
-
-// Read the saved voice.
-$currentvoice = '';
-if ($existing && !empty($existing->voice)) {
-    $currentvoice = in_array(trim($existing->voice), $adminallowedvoices) ? trim($existing->voice) : '';
-}
-if (empty($currentvoice)) {
-    $sitedefaultvoice = get_config('local_chirpvoice', 'voice') ?: 'Aoede';
-    $currentvoice = in_array($sitedefaultvoice, $adminallowedvoices) ? $sitedefaultvoice : $adminallowedvoices[0];
-}
-
-// Read the saved single language code (stored in allowedlanguages field).
 $currentlang = '';
 if ($existing && !empty($existing->allowedlanguages)) {
-    // May be a legacy comma-separated list or a single code — take first valid entry.
-    $savedcodes = array_filter(array_map('trim', explode(',', $existing->allowedlanguages)));
-    $validcodes = array_values(array_intersect($savedcodes, $adminallowed));
-    $currentlang = !empty($validcodes) ? $validcodes[0] : '';
+    $savedlangs = array_values(array_intersect(options::split($existing->allowedlanguages), $allowedlangs));
+    $currentlang = $savedlangs[0] ?? '';
 }
-// Default to site-level default language if nothing saved.
-if (empty($currentlang)) {
-    $sitedefault = get_config('local_chirpvoice', 'language') ?: 'en-AU';
-    $currentlang = in_array($sitedefault, $adminallowed) ? $sitedefault : $adminallowed[0];
+if ($currentlang === '') {
+    $sitelang = get_config('local_chirpvoice', 'language') ?: 'en-AU';
+    $currentlang = in_array($sitelang, $allowedlangs, true) ? $sitelang : $allowedlangs[0];
 }
 
-// Handle form submission.
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    require_sesskey();
-
-    $submittedvoice = optional_param('coursevoice', '', PARAM_ALPHANUMEXT);
-    if (!in_array($submittedvoice, $adminallowedvoices)) {
-        $submittedvoice = $adminallowedvoices[0];
+// Save.
+if (optional_param('savesettings', false, PARAM_BOOL) && confirm_sesskey()) {
+    $submittedvoice = optional_param('coursevoice', '', PARAM_ALPHA);
+    if (!in_array($submittedvoice, $allowedvoices, true)) {
+        $submittedvoice = $currentvoice;
     }
 
-    $submittedlang = optional_param('courselang', '', PARAM_ALPHANUMEXT);
-    if (!in_array($submittedlang, $adminallowed)) {
-        $submittedlang = $adminallowed[0];
+    // The accent menu is disabled (and not submitted) when only one accent is enabled.
+    $submittedlang = optional_param('courselang', $currentlang, PARAM_ALPHANUMEXT);
+    if (!in_array($submittedlang, $allowedlangs, true)) {
+        $submittedlang = $currentlang;
     }
 
     $now = time();
     if ($existing) {
-        $existing->voice           = $submittedvoice;
+        $existing->voice = $submittedvoice;
         $existing->allowedlanguages = $submittedlang;
-        $existing->timemodified     = $now;
+        $existing->timemodified = $now;
         $DB->update_record('local_chirpvoice_course_settings', $existing);
     } else {
-        $DB->insert_record('local_chirpvoice_course_settings', (object)[
-            'courseid'         => $courseid,
-            'voice'            => $submittedvoice,
+        $DB->insert_record('local_chirpvoice_course_settings', (object) [
+            'courseid' => $course->id,
+            'voice' => $submittedvoice,
             'allowedlanguages' => $submittedlang,
-            'timecreated'      => $now,
-            'timemodified'     => $now,
+            'timecreated' => $now,
+            'timemodified' => $now,
         ]);
     }
 
-    redirect(new moodle_url('/local/chirpvoice/course_settings.php', ['courseid' => $courseid, 'saved' => 1]));
+    redirect(new moodle_url($pageurl, ['saved' => 1]));
 }
 
-// Output.
+// Voice menu grouped into female and male voices.
+$voicegroups = [];
+foreach (['femalevoices' => options::FEMALE_VOICES, 'malevoices' => options::MALE_VOICES] as $groupkey => $groupvoices) {
+    $groupoptions = array_intersect_key($voicenames, array_flip($groupvoices));
+    if ($groupoptions) {
+        $voicegroups[] = [get_string($groupkey, 'local_chirpvoice') => $groupoptions];
+    }
+}
+
+$onelang = count($langnames) <= 1;
+
 echo $OUTPUT->header();
-
-$onelang = count($displayoptions) <= 1;
-$fieldsetstyle = 'border:1px solid #dee2e6;border-radius:4px;padding:16px 20px;';
-$legendstyle = 'font-weight:600;font-size:1em;padding:0 6px;';
-$descstyle = 'color:#555;font-size:.93em;margin-top:0;margin-bottom:14px;';
-$selectstyle = 'width:100%;padding:8px 10px;border:1px solid #ced4da;border-radius:4px;font-size:1em;background:#fff;';
-
-echo html_writer::start_div('', ['style' => 'max-width:560px;margin:0 auto;padding:20px 0;']);
-echo html_writer::tag('h2', get_string('coursesettingstitle', 'local_chirpvoice'), ['style' => 'margin-bottom:4px;']);
-echo html_writer::tag(
-    'p',
-    get_string('coursesettingsdesc', 'local_chirpvoice'),
-    ['style' => 'color:#555;margin-top:4px;margin-bottom:20px;']
-);
+echo $OUTPUT->heading(get_string('coursesettingstitle', 'local_chirpvoice'));
+echo html_writer::tag('p', get_string('coursesettingsdesc', 'local_chirpvoice'), ['class' => 'text-muted']);
 
 if ($saved) {
-    echo html_writer::div(get_string('coursesettingssaved', 'local_chirpvoice'), '', [
-        'style' => 'background:#d4edda;border:1px solid #c3e6cb;border-radius:4px;padding:10px 14px;'
-            . 'margin-bottom:16px;color:#155724;',
-    ]);
+    echo $OUTPUT->notification(get_string('coursesettingssaved', 'local_chirpvoice'), \core\output\notification::NOTIFY_SUCCESS);
 }
 
-echo html_writer::start_tag('form', ['method' => 'post', 'action' => '']);
+echo html_writer::start_tag('form', ['method' => 'post', 'action' => $pageurl->out(false), 'class' => 'local-chirpvoice-settings']);
 echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'sesskey', 'value' => sesskey()]);
+echo html_writer::empty_tag('input', ['type' => 'hidden', 'name' => 'savesettings', 'value' => 1]);
 
 // Voice.
-echo html_writer::start_tag('fieldset', ['style' => $fieldsetstyle . 'margin-bottom:16px;']);
-echo html_writer::tag('legend', get_string('coursesettingsvoiceheading', 'local_chirpvoice'), ['style' => $legendstyle]);
-echo html_writer::tag('p', get_string('coursesettingsvoicedesc', 'local_chirpvoice'), ['style' => $descstyle]);
-echo html_writer::start_tag('select', ['name' => 'coursevoice', 'style' => $selectstyle]);
-foreach ($voicegenders as $genderlabel => $gendervoices) {
-    $groupvoices = array_intersect_key($displayvoices, array_flip($gendervoices));
-    if (empty($groupvoices)) {
-        continue;
-    }
-    echo html_writer::start_tag('optgroup', ['label' => $genderlabel]);
-    foreach ($groupvoices as $vname => $vlabel) {
-        $attrs = ['value' => $vname];
-        if ($vname === $currentvoice) {
-            $attrs['selected'] = 'selected';
-        }
-        echo html_writer::tag('option', s($vlabel), $attrs);
-    }
-    echo html_writer::end_tag('optgroup');
-}
-echo html_writer::end_tag('select');
+echo html_writer::start_tag('fieldset', ['class' => 'border rounded p-3 mb-3']);
+echo html_writer::tag('legend', get_string('coursesettingsvoiceheading', 'local_chirpvoice'), ['class' => 'w-auto px-2 h5']);
+echo html_writer::tag('p', get_string('coursesettingsvoicedesc', 'local_chirpvoice'), ['class' => 'text-muted']);
+echo html_writer::label(get_string('coursesettingsvoiceheading', 'local_chirpvoice'), 'local_chirpvoice_voice', false, [
+    'class' => 'visually-hidden sr-only',
+]);
+echo html_writer::select($voicegroups, 'coursevoice', $currentvoice, false, [
+    'id' => 'local_chirpvoice_voice',
+    'class' => 'form-select custom-select w-100',
+]);
 echo html_writer::end_tag('fieldset');
 
-// Language.
-echo html_writer::start_tag('fieldset', ['style' => $fieldsetstyle . 'margin-bottom:20px;']);
-echo html_writer::tag('legend', get_string('coursesettingslangheading', 'local_chirpvoice'), ['style' => $legendstyle]);
-echo html_writer::tag('p', get_string('coursesettingslangdesc', 'local_chirpvoice'), ['style' => $descstyle]);
-$selectattrs = ['name' => 'courselang', 'style' => $selectstyle];
+// Accent.
+echo html_writer::start_tag('fieldset', ['class' => 'border rounded p-3 mb-3']);
+echo html_writer::tag('legend', get_string('coursesettingslangheading', 'local_chirpvoice'), ['class' => 'w-auto px-2 h5']);
+echo html_writer::tag('p', get_string('coursesettingslangdesc', 'local_chirpvoice'), ['class' => 'text-muted']);
+echo html_writer::label(get_string('coursesettingslangheading', 'local_chirpvoice'), 'local_chirpvoice_lang', false, [
+    'class' => 'visually-hidden sr-only',
+]);
+$langattributes = ['id' => 'local_chirpvoice_lang', 'class' => 'form-select custom-select w-100'];
 if ($onelang) {
-    $selectattrs['disabled'] = 'disabled';
+    $langattributes['disabled'] = 'disabled';
 }
-echo html_writer::start_tag('select', $selectattrs);
-foreach ($displayoptions as $code => $label) {
-    $attrs = ['value' => $code];
-    if ($code === $currentlang) {
-        $attrs['selected'] = 'selected';
-    }
-    echo html_writer::tag('option', s($label), $attrs);
-}
-echo html_writer::end_tag('select');
+echo html_writer::select($langnames, 'courselang', $currentlang, false, $langattributes);
 if ($onelang) {
-    echo html_writer::tag('p', get_string('coursesettingsonelang', 'local_chirpvoice'), [
-        'style' => 'color:#856404;background:#fff3cd;border:1px solid #ffc107;border-radius:4px;'
-            . 'padding:8px 12px;margin-top:10px;font-size:.9em;',
-    ]);
+    echo $OUTPUT->notification(get_string('coursesettingsonelang', 'local_chirpvoice'), \core\output\notification::NOTIFY_INFO);
 }
 echo html_writer::end_tag('fieldset');
 
 // Buttons.
-echo html_writer::start_div('', ['style' => 'display:flex;gap:10px;align-items:center;']);
-$buttonattrs = [
+echo html_writer::start_div('d-flex align-items-center gap-3');
+echo html_writer::tag('button', get_string('coursesettingssave', 'local_chirpvoice'), [
     'type' => 'submit',
-    'style' => 'background:#1976d2;color:#fff;border:none;border-radius:4px;padding:8px 22px;font-size:1em;cursor:pointer;',
-];
-if ($onelang) {
-    $buttonattrs['disabled'] = 'disabled';
-}
-echo html_writer::tag('button', get_string('coursesettingssave', 'local_chirpvoice'), $buttonattrs);
+    'class' => 'btn btn-primary me-3 mr-3',
+]);
 echo html_writer::link(
-    new moodle_url('/course/view.php', ['id' => $courseid]),
-    '&larr; ' . get_string('backtocourse', 'local_chirpvoice'),
-    ['style' => 'color:#555;text-decoration:none;font-size:.95em;']
+    new moodle_url('/course/view.php', ['id' => $course->id]),
+    get_string('backtocourse', 'local_chirpvoice')
 );
 echo html_writer::end_div();
+
 echo html_writer::end_tag('form');
 
-echo html_writer::div(
+echo html_writer::tag(
+    'p',
     get_string('coursesettingsfooter', 'local_chirpvoice'),
-    '',
-    ['style' => 'margin-top:28px;padding-top:16px;border-top:1px solid #dee2e6;color:#888;font-size:.85em;']
+    ['class' => 'text-muted small mt-4 pt-3 border-top']
 );
-echo html_writer::end_div();
 
 echo $OUTPUT->footer();

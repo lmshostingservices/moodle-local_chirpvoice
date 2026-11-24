@@ -15,7 +15,7 @@
 // along with Moodle.  If not, see <http://www.gnu.org/licenses/>.
 
 /**
- * AI SCORM Voiceover - Capability definitions
+ * AI SCORM Voiceover - capability definitions.
  *
  * @package    local_chirpvoice
  * @copyright  2026 AI Grader
@@ -26,13 +26,13 @@ defined('MOODLE_INTERNAL') || die();
 
 $capabilities = [
     'local/chirpvoice:use' => [
-        'captype'       => 'read',
-        'contextlevel'  => CONTEXT_SYSTEM,
-        'archetypes'    => [
-            'student'       => CAP_ALLOW,
-            'teacher'       => CAP_ALLOW,
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_COURSE,
+        'archetypes' => [
+            'student' => CAP_ALLOW,
+            'teacher' => CAP_ALLOW,
             'editingteacher' => CAP_ALLOW,
-            'manager'       => CAP_ALLOW,
+            'manager' => CAP_ALLOW,
         ],
     ],
 ];

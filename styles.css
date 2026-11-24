@@ -69,17 +69,9 @@
     cursor: not-allowed;
 }
 
-.chirp-play {
-    color: #86efac;
-}
-
-.chirp-pause {
-    color: #fde68a;
-}
-
-.chirp-stop {
-    color: #fca5a5;
-}
+.chirp-play  { color: #86efac; }
+.chirp-pause { color: #fde68a; }
+.chirp-stop  { color: #fca5a5; }
 
 /* Status text — small unobtrusive label after the stop button */
 /* FIX-CV-STATUS-RESTORE (v1.1.32): #chirp-status was removed in v1.1.13 but
@@ -95,6 +87,17 @@
     text-overflow: ellipsis;
     margin-left: 2px;
     font-style: italic;
+}
+
+/* FIX-CV-SHOW-ERRORS (v1.1.41): status span only takes space when it has text. */
+.chirp-status:empty {
+    display: none;
+}
+
+.chirp-status.is-error {
+    color: #fca5a5;
+    font-style: normal;
+    max-width: 380px;
 }
 
 /* Speed control — − label + buttons */

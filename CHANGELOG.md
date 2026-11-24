@@ -1,28 +1,45 @@
-# Changelog
+# Changelog — AI SCORM Voiceover (local_chirpvoice)
 
-All notable changes to this plugin are listed here.
+## 1.1.45 (2026112404) — 2026-11-24
+- Re-release of the 1.1.44 changes below under a higher version number. No code or database changes.
 
-## [1.1.44] - 2026-11-14
+## 1.1.44 (2026112403) — 2026-11-24
+- **Security:** the `local/chirpvoice:use` capability is now enforced. The toolbar only appears, and `ajax.php` only accepts requests, for users who have it in the course (students, teachers and managers by default). The capability is now defined at course level.
+- **Fix:** on the course voice and accent page, Save was disabled when only one accent was enabled, so teachers could not change the voice. Fixed.
+- **Settings:** the API key is now a masked password field; Site ID uses PARAM_TEXT instead of PARAM_RAW_TRIMMED.
+- **Strings:** all user-facing text (toolbar, error messages, voice and accent names) now comes from the language file. The language file uses single-line strings in alphabetical order.
+- **Code quality:** voice and accent lists moved into one shared class (`\local_chirpvoice\options`) instead of four copies; course settings page rebuilt with `html_writer` and standard Moodle styles; GPL header and PHPDoc on every PHP file; `$_SERVER` access removed; unused JavaScript removed. Passes the moodle and moodle-extra coding standards with no errors or warnings.
+- **Requirements:** `requires` set to Moodle 4.3 (the toolbar uses the 4.3 hook system), `supported` 4.3–5.0.
+- Removed the empty `thirdpartylibs.xml`.
+- No database schema changes.
 
-### Fixed
-- The Site ID setting uses plain text instead of raw input, as the LMS Labs release checks require.
-- The API key is now a password field: it is hidden on screen and accepts any characters.
-- Spaces around a pasted Site ID or API key are still removed.
+## 1.1.43 (2026112402) — 2026-11-24
+- Full README.md with summary, description, features, requirements, installation and configuration. No code or database changes.
 
-## [1.1.43] - 2026-11-13
+## 1.1.42 (2026112401) — 2026-11-24
+- Re-release of the 1.1.41 fixes below under a new version number. No code or database changes.
 
-### Fixed
-- The code passes Moodle's full code, JavaScript and CSS checks on Moodle 4.4 to 5.3 and main.
-- The teacher's course voice and accent page is built with Moodle's standard page tools. It looks and works the same.
-- Reading out a SCORM lesson works as before. Unused code was removed.
+## 1.1.41 (2026112400) — 2026-11-24
+- **Fix:** Pressing Play while the SCORM lesson is still loading no longer does nothing. The click is queued (button shows "Loading…") and playback starts automatically once the lesson content is detected. Previously it only worked after a page refresh.
+- **Fix:** Errors are visible again in the toolbar: out of credits, not configured, connection problems, timeouts and "no readable text".
+- **Change:** The toolbar is no longer shown on the SCORM "Enter" page (`mod/scorm/view.php`), which never contains lesson content. It now only appears in the SCORM player.
+- **Fix:** Version number bumped (1.1.40 had shipped with the 1.1.38 version number), so Moodle runs the upgrade and purges JavaScript caches.
+- No database changes.
 
-## [1.1.42] - 2026-11-13
+## 1.1.40 (2026072600)
+- Status text removed from the student toolbar.
 
-### Fixed
-- Corrected release-check compatibility and package documentation without changing voiceover behaviour.
+## 1.1.38 (2026072600)
+- Removed legacy `local_chirpvoice_before_footer()` callback; the toolbar is injected via the Moodle 4.3+ hook only.
 
+## 1.1.32
+- Mac Safari playback fix (waits for AudioContext resume); "not configured" check before calling the API.
 
-## [1.1.41] - 2026-11-13
+## 1.1.18 – 1.1.25
+- Speed control via Google TTS speakingRate (no pitch shift); prefetching to remove gaps between headings and paragraphs.
 
-### Added
-- Works with Client Portal 2.0.1 and later: each LMS Labs AI call made in a client's course, or by a client's people, is reported to the portal with the credits it used, so the site owner can see and invoice each client's usage. The service's own figure is used when its reply gives one; otherwise the plugin's published price. Calls that fail and polled jobs are never counted twice. Nothing changes on sites without Client Portal.
+## 1.1.0 – 1.1.17
+- Rise 360 nested-iframe detection, toolbar-only playback with paragraph highlighting, image captions and labels skipped.
+
+## 1.0.8
+- Per-course voice and accent settings for teachers (`local_chirpvoice_course_settings` table).

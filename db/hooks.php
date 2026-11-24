@@ -17,9 +17,7 @@
 /**
  * Hook callbacks for local_chirpvoice.
  *
- * Registers the Moodle 4.3+ hook equivalent of local_chirpvoice_before_footer().
- * The legacy lib.php function guards itself with class_exists() and returns
- * immediately when the hook system is present — so this hook fires only once.
+ * Adds the voiceover toolbar to the SCORM player through the Moodle 4.3+ hook system.
  *
  * @package   local_chirpvoice
  * @copyright 2026 LMS Labs
@@ -30,7 +28,7 @@ defined('MOODLE_INTERNAL') || die();
 
 $callbacks = [
     [
-        'hook'     => \core\hook\output\before_footer_html_generation::class,
+        'hook' => \core\hook\output\before_footer_html_generation::class,
         'callback' => \local_chirpvoice\hook\before_footer_html_generation::class . '::callback',
         'priority' => 500,
     ],
