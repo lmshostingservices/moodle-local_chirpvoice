@@ -3,7 +3,7 @@
 ## 1.1.46 (2026120700) — 2026-12-07
 
 ### Changed
-- Supports Moodle 5.3. The declared supported range now runs to Moodle 5.3 (tested on 5.3.2), so the plugins overview no longer warns that this plugin does not support the site's Moodle version. No other changes; nothing to do after upgrading.
+- Supports Moodle 5.3. The declared supported range now runs to Moodle 5.3 (tested on 5.3.2), so the plugins overview no longer warns that this plugin does not support the site's Moodle version. Also tidies the code so it passes Moodle's own plugin checks (code style, documentation and build files only; no change to how it works). Nothing to do after upgrading.
 
 ## 1.1.45 (2026112404) — 2026-11-24
 - Re-release of the 1.1.44 changes below under a higher version number. No code or database changes.
