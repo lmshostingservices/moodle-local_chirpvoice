@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_chirpvoice';
-$plugin->version = 2026112404;
-$plugin->release = '1.1.45';
+$plugin->version = 2026120700;
+$plugin->release = '1.1.46';
 $plugin->requires = 2023100900;
-$plugin->supported = [403, 500];
+$plugin->supported = [403, 503];
 $plugin->maturity = MATURITY_ALPHA;
