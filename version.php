@@ -18,15 +18,15 @@
  * AI SCORM Voiceover - version information.
  *
  * @package    local_chirpvoice
- * @copyright  2026 AI Grader
+ * @copyright  2026 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_chirpvoice';
-$plugin->version = 2026120700;
-$plugin->release = '1.1.46';
+$plugin->version = 2026120900;
+$plugin->release = '1.1.47';
 $plugin->requires = 2023100900;
 $plugin->supported = [403, 503];
-$plugin->maturity = MATURITY_ALPHA;
+$plugin->maturity = MATURITY_STABLE;
