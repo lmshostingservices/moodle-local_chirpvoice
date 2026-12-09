@@ -21,7 +21,7 @@
  * used by the voiceover in their course, from the options the administrator has enabled.
  *
  * @package    local_chirpvoice
- * @copyright  2026 AI Grader
+ * @copyright  2026 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

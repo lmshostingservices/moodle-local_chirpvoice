@@ -1,5 +1,13 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.1.47 (2026120900) — 2026-12-09
+
+### Changed
+- Privacy: the plugin now tells Moodle's privacy tools exactly what it sends to the LMS Labs text-to-speech service (the visible lesson text and the chosen voice, language and speed). No learner information is sent and nothing is stored.
+- Maturity is now Stable.
+- Settings text now says LMS Labs instead of the old AI Grader name.
+- Nothing to do after upgrading.
+
 ## 1.1.46 (2026120700) — 2026-12-07
 
 ### Changed

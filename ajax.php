@@ -21,7 +21,7 @@
  * voiceover in the course, and forwards them to the LMS Labs chirp-tts endpoint.
  *
  * @package    local_chirpvoice
- * @copyright  2026 AI Grader
+ * @copyright  2026 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 

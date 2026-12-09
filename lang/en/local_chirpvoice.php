@@ -18,7 +18,7 @@
  * AI SCORM Voiceover - English language strings.
  *
  * @package    local_chirpvoice
- * @copyright  2026 AI Grader
+ * @copyright  2026 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
@@ -29,15 +29,15 @@ $string['allowedlanguages_desc'] = 'Select which accent languages teachers can c
 $string['allowedvoices'] = 'Available voices';
 $string['allowedvoices_desc'] = 'Select which Chirp 3 HD voice personalities teachers can choose from in the voiceover toolbar. Hold Ctrl (or Cmd on Mac) to select multiple. All voices cost the same (3 credits per paragraph). At least one voice must be selected.';
 $string['apikey'] = 'API key';
-$string['apikey_desc'] = 'Your AI Grader API Key. Find this in your AI Grader dashboard. Not needed if local_aiconfig is configured.';
+$string['apikey_desc'] = 'Your LMS Labs API key. Find it in your LMS Labs account on lms-labs.com. Not needed if local_aiconfig is configured.';
 $string['apiserver'] = 'API server URL';
-$string['apiserver_desc'] = 'Base URL of the AI Grader server. Leave as default unless you have a custom server.';
+$string['apiserver_desc'] = 'Base URL of the LMS Labs server. Leave as default unless you have a custom server.';
 $string['availsettings'] = 'Credits &amp; availability';
-$string['availsettings_desc'] = '<strong>Credit cost: 3 credits per paragraph</strong> &mdash; each time a teacher or student clicks Play on a paragraph, 3 credits are deducted from your AI Grader balance (first play per session only; repeat plays are free). Enabling more voices and languages gives teachers more choice but does not change the per-paragraph cost. Restrict available voices and languages below to limit options shown in the toolbar.';
+$string['availsettings_desc'] = '<strong>Credit cost: 3 credits per paragraph</strong> &mdash; each time a teacher or student clicks Play on a paragraph, 3 credits are deducted from your LMS Labs balance (first play per session only; repeat plays are free). Enabling more voices and languages gives teachers more choice but does not change the per-paragraph cost. Restrict available voices and languages below to limit options shown in the toolbar.';
 $string['backtocourse'] = 'Back to course';
 $string['chirpvoice:use'] = 'Use the AI SCORM voiceover';
 $string['connectionsettings'] = 'API connection';
-$string['connectionsettings_desc'] = 'Credentials for the AI Grader TTS API. If the AI Config plugin (local_aiconfig) is installed and configured, these fields are used as fallback only.';
+$string['connectionsettings_desc'] = 'Credentials for the LMS Labs text-to-speech service. If the AI Config plugin (local_aiconfig) is installed and configured, these fields are used as fallback only.';
 $string['coursesettingsdesc'] = 'Choose the voice and speaking accent for all voiceovers in this course. The voiceover always reads your SCORM content as written — this setting controls the accent, not the language of the content.';
 $string['coursesettingsfooter'] = 'This setting affects the AI SCORM Voiceover toolbar on all SCORM activities in this course. Credit cost is always 3 credits per paragraph regardless of language. Language availability is further restricted by your site administrator\'s settings — you cannot add languages that are not enabled site-wide.';
 $string['coursesettingslangdesc'] = 'Select the speaking accent for this course. The available accents are set by your site administrator.';
@@ -111,12 +111,16 @@ $string['pause'] = 'Pause';
 $string['pausetitle'] = 'Pause or resume';
 $string['play'] = 'Play';
 $string['playtitle'] = 'Play all sections';
-$string['plugindesc'] = 'Adds a floating AI voiceover toolbar to Articulate Rise 360 SCORM pages using Google Chirp 3 HD voices. Users can play individual paragraphs or the full page with high-quality text-to-speech. Requires an AI Grader account and API credentials.';
+$string['plugindesc'] = 'Adds a floating AI voiceover toolbar to Articulate Rise 360 SCORM pages using Google Chirp 3 HD voices. Users can play individual paragraphs or the full page with high-quality text-to-speech. Requires an LMS Labs account and API credentials.';
 $string['pluginname'] = 'AI SCORM Voiceover';
-$string['privacy:metadata'] = 'The AI SCORM Voiceover plugin sends the visible text content of the current SCORM lesson page to the AI Grader TTS API for audio synthesis. No personally identifiable information is transmitted. Audio is streamed back to the browser and not stored on any server.';
+$string['privacy:metadata:lmslabs'] = 'To read a SCORM lesson page aloud, the plugin sends the visible text of that page and the chosen voice settings to the LMS Labs text-to-speech service (lms-labs.com). No information about the learner is sent, and the audio is not stored.';
+$string['privacy:metadata:lmslabs:language'] = 'The language and accent chosen for the voice.';
+$string['privacy:metadata:lmslabs:speakingrate'] = 'The speaking speed.';
+$string['privacy:metadata:lmslabs:text'] = 'The visible text of the current SCORM lesson page.';
+$string['privacy:metadata:lmslabs:voice'] = 'The voice chosen for the course.';
 $string['resume'] = 'Resume';
 $string['siteid'] = 'Site ID';
-$string['siteid_desc'] = 'Your AI Grader Site ID. Find this in your AI Grader dashboard. Not needed if local_aiconfig is configured.';
+$string['siteid_desc'] = 'Your LMS Labs Site ID. Find it in your LMS Labs account on lms-labs.com. Not needed if local_aiconfig is configured.';
 $string['slower'] = 'Slower playback';
 $string['stop'] = 'Stop';
 $string['stoptitle'] = 'Stop playback';
