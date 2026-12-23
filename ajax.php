@@ -31,6 +31,7 @@ require_once(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/filelib.php');
 
 use local_chirpvoice\options;
+use local_chirpvoice\segments;
 
 require_login(null, false, null, false, true);
 
@@ -63,6 +64,7 @@ $text = trim(clean_param($input['text'] ?? '', PARAM_TEXT));
 $voice = clean_param($input['voice'] ?? '', PARAM_ALPHA);
 $language = clean_param($input['language'] ?? '', PARAM_ALPHANUMEXT);
 $courseid = clean_param($input['courseid'] ?? 0, PARAM_INT);
+$cmid = clean_param($input['cmid'] ?? 0, PARAM_INT);
 $speakingrate = clean_param($input['speakingRate'] ?? 1, PARAM_FLOAT);
 $speakingrate = max(0.25, min(2.0, (float) $speakingrate));
 
@@ -122,6 +124,19 @@ if (!is_array($data)) {
     $httpcode = (int) ($curl->get_info()['http_code'] ?? 0);
     local_chirpvoice_ajax_error(get_string('errorbadresponse', 'local_chirpvoice', $httpcode));
 }
+
+// FEAT-CV-COVERAGE (v1.2.0): log this segment's coverage for the site-wide report.
+//
+// IMPORTANT: use $data['ok'], not $data['cached']. The service's own `cached` field is true
+// only on a free replay; a successful FIRST-ever synthesis (the one that just paid for this
+// segment) comes back as `cached: false` even though the segment is now sitting in the
+// central cache for every student after this one. `ok` (call succeeded) is what tells us the
+// segment is covered; `ok: false` (e.g. the insufficient-credits error) is the only case it
+// is not. The resolved voice id matches exactly what the central service builds itself
+// (language + "-Chirp3-HD-" + voice name) so the local hash lines up call to call.
+$voiceid = $language . '-Chirp3-HD-' . $voice;
+$covered = !empty($data['ok']);
+segments::record($cmid, $courseid, $voiceid, $text, $speakingrate, $covered);
 
 // Pass the service response through (ok, audioContent, error, credits).
 echo json_encode($data);

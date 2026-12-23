@@ -1,5 +1,26 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.0 (2026122300) — 2026-12-23
+
+### Added
+- New site-wide coverage report (Site administration → Reports → "AI SCORM Voiceover — coverage
+  report"): lists every SCORM activity on the site with words of narration generated so far,
+  words confirmed cached (free for every future student), and a green tick once the activity has
+  been played through in full with nothing left uncached. A "Play it through" button opens the
+  real SCORM player so an admin or teacher can do that walkthrough themselves.
+- Added so a client can tell, before a delegate hits it, whether a course's voiceover still needs
+  "paying off" — prompted by a support case where a delegate hit an unexpected "additional
+  credits required" message partway through a paid-up course.
+
+### Changed
+- The toolbar now tells `ajax.php` which SCORM activity (course module) a voiceover request
+  belongs to, so coverage can be tracked per activity. No change to playback, pricing or the
+  toolbar's appearance.
+
+### Nothing to do after upgrading
+The new report has no data until segments start being logged going forward; existing voiceover
+playback is unaffected.
+
 ## 1.1.47 (2026120900) — 2026-12-09
 
 ### Changed

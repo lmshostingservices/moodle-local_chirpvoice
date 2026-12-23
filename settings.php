@@ -123,3 +123,12 @@ if ($hassiteconfig) {
 
     $ADMIN->add('localplugins', $page);
 }
+
+// Coverage report (which SCORM activities are fully paid for and cached) — own capability,
+// so it's visible under Reports regardless of $hassiteconfig / $ADMIN->fulltree.
+$ADMIN->add('reports', new admin_externalpage(
+    'local_chirpvoice_report',
+    get_string('reporttitle', 'local_chirpvoice'),
+    new moodle_url('/local/chirpvoice/report.php'),
+    'local/chirpvoice:viewreport'
+));

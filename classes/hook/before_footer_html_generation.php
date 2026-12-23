@@ -45,6 +45,7 @@ class before_footer_html_generation {
         }
 
         $courseid = (int) ($PAGE->course->id ?? 0);
+        $cmid = (int) ($PAGE->cm->id ?? 0);
         $context = ($courseid > SITEID) ? \context_course::instance($courseid, IGNORE_MISSING) : null;
         if (!$context || !has_capability('local/chirpvoice:use', $context)) {
             return;
@@ -71,6 +72,7 @@ class before_footer_html_generation {
             'allowedLanguages' => implode(',', options::allowed_languages()),
             'hasCredentials' => ($siteid !== '' && $apikey !== ''),
             'courseId' => $courseid,
+            'cmId' => $cmid,
             'canManageCourse' => $canmanage,
             'courseSettingsUrl' => $canmanage
                 ? (new \moodle_url('/local/chirpvoice/course_settings.php', ['courseid' => $courseid]))->out(false)

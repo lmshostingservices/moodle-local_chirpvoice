@@ -15,5 +15,24 @@
         <KEY NAME="courseid" TYPE="unique" FIELDS="courseid"/>
       </KEYS>
     </TABLE>
+    <TABLE NAME="local_chirpvoice_segments" COMMENT="Per-SCORM-activity ledger of voiceover segments the plugin has ever sent for narration, and whether each one is cached (already paid for) or not, as reported by the LMS Labs chirp-tts service.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="cmid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Course module id of the mod_scorm activity this segment belongs to"/>
+        <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Moodle course id, for faster site-wide report queries"/>
+        <FIELD NAME="seghash" TYPE="char" LENGTH="40" NOTNULL="true" COMMENT="sha1 of voiceId::speakingRate::normalised text - identifies one distinct narration request, the same way the central LMS Labs cache key does"/>
+        <FIELD NAME="wordcount" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Words in this segment's text, counted once and never recounted"/>
+        <FIELD NAME="cached" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 once the LMS Labs service has confirmed this exact segment is synthesised and cached (free to replay from here on), 0 if only seen but not yet confirmed"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When this segment was first sent for narration"/>
+        <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When this segment's cached status was last confirmed"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="cmid_seghash" UNIQUE="true" FIELDS="cmid, seghash"/>
+        <INDEX NAME="courseid" UNIQUE="false" FIELDS="courseid"/>
+      </INDEXES>
+    </TABLE>
   </TABLES>
 </XMLDB>

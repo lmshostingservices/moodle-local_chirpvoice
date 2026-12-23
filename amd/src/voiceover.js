@@ -1281,7 +1281,8 @@ define([], function() {
             voice: voice,
             language: lang,
             speakingRate: chirpSpeed, // FEAT-CV-SPEAKINGRATE (v1.1.18)
-            courseid: MCfg.courseId || 0
+            courseid: MCfg.courseId || 0,
+            cmid: MCfg.cmId || 0 // FEAT-CV-COVERAGE (v1.2.0): lets ajax.php log this segment's coverage.
         };
 
         // FIX-CV-HEADING-GAP (v1.1.23): kick off the NEXT segment's fetch in parallel
@@ -1402,7 +1403,8 @@ define([], function() {
             voice: voice,
             language: lang,
             speakingRate: chirpSpeed, // FEAT-CV-SPEAKINGRATE (v1.1.18)
-            courseid: MCfg.courseId || 0
+            courseid: MCfg.courseId || 0,
+            cmid: MCfg.cmId || 0 // FEAT-CV-COVERAGE (v1.2.0): lets ajax.php log this segment's coverage.
         }));
     }
 

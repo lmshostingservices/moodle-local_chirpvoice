@@ -35,4 +35,12 @@ $capabilities = [
             'manager' => CAP_ALLOW,
         ],
     ],
+    'local/chirpvoice:viewreport' => [
+        // Site-wide coverage report (every SCORM activity, every course) — manager-level only.
+        'captype' => 'read',
+        'contextlevel' => CONTEXT_SYSTEM,
+        'archetypes' => [
+            'manager' => CAP_ALLOW,
+        ],
+    ],
 ];

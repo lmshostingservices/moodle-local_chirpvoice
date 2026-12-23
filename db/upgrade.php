@@ -39,5 +39,33 @@ function xmldb_local_chirpvoice_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026112404, 'local', 'chirpvoice');
     }
 
+    if ($oldversion < 2026122300) {
+        // Version 1.2.0: coverage report. New ledger table of every segment the plugin has
+        // ever sent for narration, per SCORM activity, and whether it is cached yet.
+        $dbman = $DB->get_manager();
+
+        $table = new xmldb_table('local_chirpvoice_segments');
+
+        if (!$dbman->table_exists($table)) {
+            $table->add_field('id', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, XMLDB_SEQUENCE, null);
+            $table->add_field('cmid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('courseid', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('seghash', XMLDB_TYPE_CHAR, '40', null, XMLDB_NOTNULL, null, null);
+            $table->add_field('wordcount', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('cached', XMLDB_TYPE_INTEGER, '1', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('timecreated', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+            $table->add_field('timemodified', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0');
+
+            $table->add_key('primary', XMLDB_KEY_PRIMARY, ['id']);
+
+            $table->add_index('cmid_seghash', XMLDB_INDEX_UNIQUE, ['cmid', 'seghash']);
+            $table->add_index('courseid', XMLDB_INDEX_NOTUNIQUE, ['courseid']);
+
+            $dbman->create_table($table);
+        }
+
+        upgrade_plugin_savepoint(true, 2026122300, 'local', 'chirpvoice');
+    }
+
     return true;
 }
