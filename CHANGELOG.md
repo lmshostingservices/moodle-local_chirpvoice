@@ -1,5 +1,16 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.5 (2026122305) — 2026-12-23
+
+### Fixed
+- Five remaining mentions of the old flat "3 credits per paragraph" rate — in the plugin's
+  `README.md` (feeds the Marketplace/docs description) and four admin-settings help strings
+  (`allowedlanguages_desc`, `allowedvoices_desc`, `availsettings_desc`, `coursesettingsfooter`,
+  `enabled_desc`) — were left over from before the per-character pricing change in 1.2.0 and
+  still told site admins the old flat rate. Reworded to say credits are billed by paragraph
+  length (no exact rate or multiplier disclosed, per the 1.2.4 confidentiality fix). No
+  functional change.
+
 ## 1.2.4 (2026122304) — 2026-12-23
 
 ### Changed

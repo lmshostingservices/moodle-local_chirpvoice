@@ -10,7 +10,7 @@ AI SCORM Voiceover adds a floating Voiceover toolbar to the Moodle SCORM player.
 
 The plugin detects the SCORM lesson content inside the Moodle player (including Articulate Rise 360's nested frames), splits it into readable sections and sends each section to the LMS Labs text-to-speech service, which generates the audio using Google Chirp 3 HD voices. Image captions, labels and navigation text are skipped so only real lesson content is narrated.
 
-Administrators choose which voices and accents are available, and teachers can set the voice and accent for their own course. Learners can slow down or speed up the narration without any change in pitch. Usage is charged from the site's LMS Labs credit balance (3 credits per paragraph on first play).
+Administrators choose which voices and accents are available, and teachers can set the voice and accent for their own course. Learners can slow down or speed up the narration without any change in pitch. Usage is charged from the site's LMS Labs credit balance — 1-5 credits per paragraph depending on its length, charged on first play only (repeat plays are free).
 
 ## Features
 
