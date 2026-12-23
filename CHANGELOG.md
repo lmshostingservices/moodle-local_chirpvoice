@@ -1,5 +1,17 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.14 (2026122415) — 2026-12-24
+
+### Added — cached characters/words columns on the coverage report
+- The report already tracked how many characters/words of each activity's narration the central
+  service has actually confirmed cached (`segments::coverage()`'s `cachedchars`/`cachedwords`,
+  computed from the `local_chirpvoice_segments` table's `wordcount`/`charcount` columns gated by
+  its `cached` flag), but never displayed them. Added two columns -- Characters cached, Words
+  cached -- next to the existing Characters/Words seen columns, with a matching site-wide total.
+- Safe to show for every historical segment, including ones recorded before the 1.2.11 billing
+  fix: `wordcount`/`charcount` were never corrupted, and `cached` has always meant "the server
+  confirmed success," never a dollar amount -- unlike `creditscharged`, which 1.2.11 fixed.
+
 ## 1.2.13 (2026122414) — 2026-12-24
 
 ### Fixed — duplicate voiceover toolbar on pages that load the activity twice

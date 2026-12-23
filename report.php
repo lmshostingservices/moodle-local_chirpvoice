@@ -169,7 +169,7 @@ echo html_writer::start_tag('tr');
 // 23 Dec 2026 -- even though segments::coverage() still returns them.
 $reportcolstrings = [
     'reportcolcourse', 'reportcolactivity', 'reportcolchars', 'reportcolwords',
-    'reportcolstatus', 'reportcolaction',
+    'reportcolcachedchars', 'reportcolcachedwords', 'reportcolstatus', 'reportcolaction',
 ];
 foreach ($reportcolstrings as $colstring) {
     echo html_writer::tag('th', get_string($colstring, 'local_chirpvoice'));
@@ -195,6 +195,15 @@ foreach ($rows as $row) {
     // 100%) would imply a completeness check these numbers cannot honestly make.
     $charscell = number_format((int) $row->totalchars);
     $wordscell = number_format((int) $row->totalwords);
+
+    // Characters/words of that running total which the central service has actually confirmed
+    // cached (seg.cached = 1 rows only -- see segments::coverage()). Unlike the Status column,
+    // this is safe to compute for every historical segment regardless of when it was recorded:
+    // it reads only wordcount/charcount (never corrupted) gated by the cached flag (always an
+    // honest "server confirmed success", never a dollar amount), so it carries no risk of the
+    // creditscharged corruption fixed in 1.2.11. Added per Jamie's question, 24 Dec 2026.
+    $cachedcharscell = number_format((int) $row->cachedchars);
+    $cachedwordscell = number_format((int) $row->cachedwords);
 
     // FEAT-CV-COVERAGEVERIFY: "Fully covered" means the central service has confirmed every
     // distinct cache key in a COMPLETE activity scan has a readable, persistent audio object
@@ -229,6 +238,8 @@ foreach ($rows as $row) {
     echo html_writer::tag('td', $activityname);
     echo html_writer::tag('td', $charscell);
     echo html_writer::tag('td', $wordscell);
+    echo html_writer::tag('td', $cachedcharscell);
+    echo html_writer::tag('td', $cachedwordscell);
     echo html_writer::tag('td', $status);
     echo html_writer::tag('td', $actioncell);
     echo html_writer::end_tag('tr');
@@ -238,6 +249,8 @@ echo html_writer::start_tag('tr', ['class' => 'lx-table-totalrow']);
 echo html_writer::tag('td', get_string('reporttotalrow', 'local_chirpvoice'), ['colspan' => 2]);
 echo html_writer::tag('td', number_format(array_sum(array_column($rows, 'totalchars'))));
 echo html_writer::tag('td', number_format(array_sum(array_column($rows, 'totalwords'))));
+echo html_writer::tag('td', number_format(array_sum(array_column($rows, 'cachedchars'))));
+echo html_writer::tag('td', number_format(array_sum(array_column($rows, 'cachedwords'))));
 echo html_writer::tag('td', '', ['colspan' => 2]);
 echo html_writer::end_tag('tr');
 
