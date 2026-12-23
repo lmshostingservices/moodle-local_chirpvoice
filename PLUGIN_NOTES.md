@@ -82,6 +82,29 @@ activities were fully paid-for/cached, so a client could hit the "pay again" wal
     functions in `report.php` (badge/link/alert) deliberately do NOT call `s()` on their label/
     message params, to avoid double-escaping entities (an early draft got this wrong — caught
     before release, not after).
+- **The AMD build must come from Moodle's real `grunt amd`, not hand-rolled terser.** Every CI run
+  on this feature failed with "File is stale and needs to be rebuilt" because the first build of
+  `amd/build/voiceover.min.js` was produced by installing `terser` directly and reproducing the
+  license-comment/source-map convention by hand (no Moodle/Grunt toolchain was available at the
+  time). That output differs from Moodle's own `rollup` + `uglify-es`-based build in two ways
+  that matter: it strips the AMD module name from `define(...)` (real Moodle output is
+  `define("local_chirpvoice/voiceover",[],...)`, not `define([],...)`), and it mangles every local
+  variable to a single letter (real Moodle output keeps readable names like `MCfg`, `toolbar`,
+  `segments`). Fixed by cloning `moodle/moodle` (branch matching the CI matrix), `npm ci` at the
+  Moodle root, copying the plugin into `public/local/chirpvoice/`, and running the component's own
+  `grunt amd` from inside that directory — this is what CI actually runs, so it's the only build
+  that reliably passes the staleness check. Also confirmed this way: `grunt css` (real Moodle
+  stylelint) passes `report.css` cleanly, matching the earlier generic-stylelint check.
+- **phpcs**: the real Moodle CodeSniffer standard (not available locally without network access
+  to Packagist, which this environment's proxy blocks) was obtained by cloning
+  `PHPCSStandards/PHP_CodeSniffer` (tag matching moodle-cs's `composer.json` constraint, not the
+  archived `squizlabs/PHP_CodeSniffer` repo, whose tags stop at 3.7.2), `moodlehq/moodle-cs`,
+  `PHPCSStandards/PHPCSExtra` and `PHPCSStandards/PHPCSUtils` directly from GitHub, then wiring
+  them together with `phpcs --config-set installed_paths`. Found and fixed: inline comments
+  starting with a lowercase `$variable` reference (must start with a capital letter), a
+  multi-line `foreach` whose array literal was spelled directly in the control structure's
+  parentheses (PSR12 forbids this — extract to a local variable first), and a docblock line over
+  132 characters. All verified zero errors/warnings after the fix.
 - **`db/upgrade.php` needs `global $DB;`** — `xmldb_local_chirpvoice_upgrade()` called
   `$DB->get_manager()` with no `global $DB;` declaration, so `$DB` was null inside the function
   and every upgrade past 1.2.0 fatal-errored ("Call to a member function get_manager() on null")

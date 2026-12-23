@@ -94,7 +94,14 @@ class segments {
      *     (its `ok` field) — meaning this segment's audio now exists in the central cache.
      * @return void
      */
-    public static function record(int $cmid, int $courseid, string $voiceid, string $text, float $speakingrate, bool $covered): void {
+    public static function record(
+        int $cmid,
+        int $courseid,
+        string $voiceid,
+        string $text,
+        float $speakingrate,
+        bool $covered
+    ): void {
         global $DB;
 
         if ($cmid <= 0) {

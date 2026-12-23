@@ -55,8 +55,8 @@ $PAGE->requires->css('/local/chirpvoice/report.css');
  * @return string
  */
 function local_chirpvoice_report_badge(string $label, string $variant): string {
-    // $label is a get_string() result, already safe for direct HTML insertion (Moodle
-    // convention — not re-escaped here, matching how every other page in this plugin uses it).
+    // Label is a get_string() result, already safe for direct HTML insertion (Moodle
+    // convention) -- not re-escaped here, matching how every other page in this plugin uses it.
     return html_writer::span(
         $label,
         "mds-badge badge mds-badge--{$variant}"
@@ -72,8 +72,8 @@ function local_chirpvoice_report_badge(string $label, string $variant): string {
  * @return string
  */
 function local_chirpvoice_report_link(moodle_url $url, string $label): string {
-    // $label is already safe HTML (a get_string() result, or format_string() output for the
-    // course-name link — both are Moodle's own "safe to print" contract, not re-escaped here).
+    // Label is already safe HTML (a get_string() result, or format_string() output for the
+    // course-name link) -- both are Moodle's own "safe to print" contract, not re-escaped here.
     return html_writer::link(
         $url,
         html_writer::span($label, 'mds-link__label'),
@@ -135,7 +135,7 @@ function local_chirpvoice_report_progress(int $cached, int $total): string {
 function local_chirpvoice_report_alert(string $message): string {
     $icon = html_writer::span('', 'mds-alert-icon');
     $iconwrap = html_writer::span($icon, 'mds-alert-icon-wrap', ['aria-hidden' => 'true']);
-    // $message is a get_string() result, safe for direct HTML insertion per Moodle convention.
+    // Message is a get_string() result, safe for direct HTML insertion per Moodle convention.
     $text = html_writer::tag('p', $message, ['class' => 'mds-alert-message']);
     $textwrap = html_writer::div($text, 'mds-alert-text', ['role' => 'status']);
     $content = html_writer::div($textwrap, 'mds-alert-content');
@@ -165,9 +165,8 @@ echo html_writer::start_tag('table', ['class' => 'lx-table']);
 
 echo html_writer::start_tag('thead');
 echo html_writer::start_tag('tr');
-foreach ([
-    'reportcolcourse', 'reportcolactivity', 'reportcolprogress', 'reportcolstatus', 'reportcolaction',
-] as $colstring) {
+$reportcolstrings = ['reportcolcourse', 'reportcolactivity', 'reportcolprogress', 'reportcolstatus', 'reportcolaction'];
+foreach ($reportcolstrings as $colstring) {
     echo html_writer::tag('th', get_string($colstring, 'local_chirpvoice'));
 }
 echo html_writer::end_tag('tr');
@@ -180,7 +179,7 @@ foreach ($rows as $row) {
         format_string($row->coursefullname)
     );
 
-    // format_string() already escapes for HTML output (its default 'escape' option) — do not
+    // Format_string() already escapes for HTML output (its default 'escape' option) -- do not
     // re-escape, or entities like an apostrophe in a course/activity name show up doubled.
     $activityname = format_string($row->name);
 
