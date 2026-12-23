@@ -127,10 +127,9 @@ plugin — the plugin only *reports* what was charged, via `classes/segments.php
 
 - Formula (must stay identical in both places — `server/routes.ts`'s `creditsToUse` and this
   plugin's `segments::credits_for_chars()` / the equivalent SQL in `segments::coverage()`):
-  `credits = max(1, ceil(characters x 0.00003 x 3 / 0.10))` — Google's real Chirp 3 HD cost
-  ($0.00003/char) x a 3x markup, divided by $0.10/credit (the flat rate across every Stripe
-  credit bundle — `lms-labs`'s `server/creditBilling.ts`), floored at 1 credit so no paragraph
-  is ever free.
+  `credits = max(1, ceil(characters x 0.0009))`, floored at 1 credit so no paragraph is ever
+  free. This repository and the ZIP are public: never write our supplier cost or how the rate
+  is worked out in code, comments, notes, the changelog or commit messages.
 - Characters are counted on the **truncated** text (capped at 4,500 chars — both the toolbar
   JS and `ajax.php` truncate before sending), not the original paragraph, because that's what's
   actually billed. `segments::char_count()` applies the same cap.

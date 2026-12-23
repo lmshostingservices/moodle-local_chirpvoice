@@ -71,7 +71,7 @@ function xmldb_local_chirpvoice_upgrade($oldversion) {
 
     if ($oldversion < 2026122301) {
         // Version 1.2.1: the central chirp-tts service moved from a flat 3-credits-per-
-        // segment charge to a per-character one (3x Google's real Chirp 3 HD cost), so the
+        // segment charge to a per-character one, so the
         // report now needs each segment's actual character count to quote real credits/cost.
         $dbman = $DB->get_manager();
 

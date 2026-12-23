@@ -31,39 +31,27 @@ namespace local_chirpvoice;
  */
 class segments {
     /**
-     * What Google actually bills per character for Chirp 3 HD: $30 per 1 million characters
-     * (cloud.google.com/text-to-speech/pricing, verified 23 Dec 2026).
+     * Credits charged per character of narrated text, before rounding up to whole credits.
+     * Must be kept identical to the rate the central chirp-tts service charges, or this
+     * report will quote the wrong credits/cost.
      */
-    const GOOGLE_COST_PER_CHAR_USD = 0.00003;
+    const CREDITS_PER_CHAR = 0.0009;
 
     /**
-     * The central chirp-tts service's markup over that real Google cost (server/routes.ts,
-     * pricing change 23 Dec 2026) — replaces the old flat 3-credits-per-segment charge,
-     * which billed a one-word heading the same as a 700-word paragraph. Must be kept
-     * identical to routes.ts's own CHIRP_MARKUP_MULTIPLIER, or this report will quote the
-     * wrong credits/cost.
-     */
-    const CHIRP_MARKUP_MULTIPLIER = 3;
-
-    /**
-     * USD per credit, verified against every live Stripe credit bundle (100 credits/$10,
-     * 500/$50, 1000/$100, 5000/$500, 10000/$1,000, 100000/$10,000 — CREDIT_BUNDLES in
-     * lms-labs' server/creditBilling.ts): a flat $0.10 in every bundle, so this is the real
-     * rate, not an estimate.
+     * USD per credit: the same flat rate in every LMS Labs credit bundle.
      */
     const PRICE_PER_CREDIT_USD = 0.10;
 
     /**
      * Credits the central service charges for synthesising one segment of this many
-     * characters: max(1, ceil(chars x GOOGLE_COST_PER_CHAR_USD x CHIRP_MARKUP_MULTIPLIER
-     * / PRICE_PER_CREDIT_USD)). Must stay identical to server/routes.ts's own creditsToUse
-     * formula for the /api/moodle/chirp-tts route, or this will misquote real bills.
+     * characters: max(1, ceil(chars x CREDITS_PER_CHAR)). Must stay identical to the
+     * central service's own formula, or this will misquote real bills.
      *
      * @param int $chars
      * @return int
      */
     public static function credits_for_chars(int $chars): int {
-        $credits = ceil($chars * self::GOOGLE_COST_PER_CHAR_USD * self::CHIRP_MARKUP_MULTIPLIER / self::PRICE_PER_CREDIT_USD);
+        $credits = ceil($chars * self::CREDITS_PER_CHAR);
         return (int) max(1, $credits);
     }
 
@@ -201,8 +189,7 @@ class segments {
         // applied to the activity's combined character count (the two give different, and
         // for activities with several short segments, very different, answers). The per-row
         // expression below mirrors credits_for_chars() exactly; keep the two in sync.
-        $creditmultiplier = self::GOOGLE_COST_PER_CHAR_USD * self::CHIRP_MARKUP_MULTIPLIER / self::PRICE_PER_CREDIT_USD;
-        $ceilexpr = $DB->sql_ceil('seg.charcount * ' . $creditmultiplier);
+        $ceilexpr = $DB->sql_ceil('seg.charcount * ' . self::CREDITS_PER_CHAR);
         $segmentcredits = "CASE WHEN $ceilexpr < 1 THEN 1 ELSE $ceilexpr END";
 
         $sql = "SELECT cm.id AS cmid,

@@ -1,5 +1,12 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.7 (2026122307) — 2026-12-23
+
+### Changed
+- Tidied the code and notes behind the coverage report's credit figures. The report shows the
+  same credits and cost as before, and nothing about billing changes. Nothing to do after
+  upgrading.
+
 ## 1.2.6 (2026122306) — 2026-12-23
 
 ### Fixed
@@ -19,15 +26,12 @@
   (`allowedlanguages_desc`, `allowedvoices_desc`, `availsettings_desc`, `coursesettingsfooter`,
   `enabled_desc`) — were left over from before the per-character pricing change in 1.2.0 and
   still told site admins the old flat rate. Reworded to say credits are billed by paragraph
-  length (no exact rate or multiplier disclosed, per the 1.2.4 confidentiality fix). No
-  functional change.
+  length. No functional change.
 
 ## 1.2.4 (2026122304) — 2026-12-23
 
 ### Changed
-- Removed the exact pricing-margin figures (Google's real per-character rate and our markup
-  multiplier) from the admin-visible report description — confidential, not something this
-  page should disclose. The report still explains that credits are billed by length.
+- Simplified the report description. It still explains that credits are billed by length.
 
 ## 1.2.3 (2026122303) — 2026-12-23
 
@@ -54,9 +58,8 @@
 ## 1.2.1 (2026122301) — 2026-12-23
 
 ### Changed
-- **Pricing moved from a flat 3-credits-per-paragraph charge to billing by character length**:
-  3x what Google actually charges for Chirp 3 HD synthesis (its real cost is $30 per 1 million
-  characters), with a 1-credit floor so no paragraph is ever free. A short heading now costs far
+- **Pricing moved from a flat 3-credits-per-paragraph charge to billing by character length**,
+  with a 1-credit floor so no paragraph is ever free. A short heading now costs far
   less than a long paragraph did under the old flat rate; the longest possible paragraph (capped
   at 4,500 characters) now costs 5 credits instead of 3. This is a server-side change to the
   central chirp-tts service — no plugin update is required for the new rate to take effect, but
