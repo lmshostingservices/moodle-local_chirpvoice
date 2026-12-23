@@ -252,6 +252,17 @@ authorize a release/publish (none was done as part of this).
   (confirmed exact-charge-for-this-call semantics by reading `getOrSynthesizeChirpAudio()` in
   the Replit app's `server/chirpTtsPersistence.ts`: 0 on any cache hit, `claim.creditsUsed`
   — the real charge — only on first-ever synthesis).
+  **CORRECTION (1.2.11, 24 Dec 2026): this was wrong.** `getOrSynthesizeChirpAudio()` in
+  `chirpTtsPersistence.ts` does return a `creditsUsed` field with exactly this semantics, but
+  the actual HTTP route that calls it (`server/routes.ts`, the real `/api/...chirp...tts`
+  endpoint, not the file read above) builds its own `res.json()` separately and puts a
+  **different** number under the key `credits`: the client's total remaining account balance
+  (`remainingCredits`), not the per-call charge. `ajax.php` was reading that `credits` key, so
+  it was summing successive account-balance snapshots, not real charges — see the 1.2.11 entry
+  below for the live evidence and fix. Lesson: confirming semantics against one file
+  (`chirpTtsPersistence.ts`) is not the same as confirming what the live HTTP route that calls
+  it actually returns (`routes.ts`) — check the route's own `res.json()` next time, not just
+  the function it calls.
 - `history_importer::map_row()` now builds the REAL confirmed chirp-history/import payload
   (verified against `ChirpHistoricalReportRecord` in the server's own `chirpTtsPersistence.ts`,
   not guessed from the handover doc's prose): required `sourceRecordId`, `sourceUpdatedAt`,
@@ -419,3 +430,51 @@ released**, so its removal needed no upgrade step or live-site migration.
   documented above.
 - No functional/billing change to the plugin's own billing logic. Credits/cost stay off this
   report (confidential, unchanged since 1.2.8).
+
+## 1.2.11 (2026122412, 24 Dec 2026) — creditscharged was recording account balance, not charges
+- **Found while triple-checking live data**: Jamie ran the SQL queries below against
+  `wcet-online-training.bindt.org` to sanity-check `local_chirpvoice_segments` and spotted that
+  every segment in one play burst recorded the identical `creditscharged = 11972.00`,
+  regardless of `charcount` ranging 14 to 434 — and a twice-played segment showed exactly
+  `23944.00` (2× that figure), not some other, charge-based total.
+  ```sql
+  SELECT cmid, seghash, voiceid, speakingrate, wordcount, charcount, cached, playcount,
+         creditscharged, FROM_UNIXTIME(firstplayedat) AS first_played,
+         FROM_UNIXTIME(lastplayedat) AS last_played
+    FROM mdl_local_chirpvoice_segments WHERE cmid = 15 ORDER BY lastplayedat DESC;
+  ```
+- **Root cause** (confirmed by reading the live `server/routes.ts` chirp-tts route directly via
+  the Replit workspace Shell tab, not guessed): the route computes the real per-call charge
+  correctly —
+  ```js
+  const creditsToUse = Math.max(1, Math.ceil((text.length * GOOGLE_COST_PER_CHAR_USD
+    * CHIRP_MARKUP_MULTIPLIER) / PRICE_PER_CREDIT_USD));
+  ```
+  — but its `res.json()` response (both the cache-hit branch and the fresh-synthesis branch)
+  sends two *different* numbers under two separate keys:
+  ```js
+  res.json({ ok: true, audioContent, voice, cacheKey,
+    creditsUsed: result.creditsUsed,   // the real per-call charge, e.g. 1
+    credits: remainingCredits,          // the account's TOTAL BALANCE after the charge
+    cached: false });
+  ```
+  `ajax.php` was reading `$data['credits']` — the balance, not the charge — into
+  `creditscharged`, and `segments::record()` sums it on every play
+  (`classes/segments.php`: `$existing->creditscharged + max(0, $credits)`). Summing successive
+  balance snapshots (which barely move between calls seconds apart) instead of real per-call
+  charges explains both symptoms exactly: near-identical values across very different
+  `charcount`s, and exact doubling for a twice-played segment.
+- **Fix**: `ajax.php` now reads `$data['creditsUsed']` instead of `$data['credits']`. See the
+  correction note on the 1.2.8 entry above — the original 1.2.8 claim that this was already
+  confirmed correct was checked against the wrong file (`chirpTtsPersistence.ts`'s
+  `getOrSynthesizeChirpAudio()`, which does have correct `creditsUsed` semantics) rather than
+  the actual HTTP route (`routes.ts`) that builds the real response.
+- **Not fixed by this release**: existing `creditscharged` values recorded under the old,
+  wrong reading are not retroactively corrected — there is no reliable way to reconstruct the
+  real historical per-call charge from a balance snapshot after the fact. Only plays recorded
+  from 1.2.11 onward are accurate. If a client needs historical credits-charged figures
+  corrected, that is a separate, manual reconciliation job (out of scope for this release).
+- **Also worth checking server-side** (not done as part of this plugin release, since it's
+  outside this repo): whether any other caller of this same chirp-tts route elsewhere in the
+  lms-labs.com codebase makes the same mistake of treating the response's `credits` field as a
+  charge rather than a balance.

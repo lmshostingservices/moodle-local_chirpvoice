@@ -1,5 +1,20 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.11 (2026122412) — 2026-12-24
+
+### Fixed — credits-charged tracking was recording the wrong number entirely
+- `ajax.php` recorded `local_chirpvoice_segments.creditscharged` from the chirp-tts service
+  response's `credits` field. That field is the client's **total remaining account balance**
+  after the charge, not the per-call charge -- the actual per-call charge is a separate field,
+  `creditsUsed`. Because the plugin summed `credits` on every play, `creditscharged` was
+  inflated by orders of magnitude and bore no relationship to a segment's actual character
+  count: confirmed live, every segment in one play burst recorded the same ~11,972 "credits"
+  regardless of whether the segment was 14 or 434 characters, and segments played twice showed
+  exactly double that figure (two balance readings summed, not two real charges).
+- Fixed to read `creditsUsed` instead. No schema change; existing rows recorded under the old,
+  incorrect reading are not retroactively corrected by this release -- only newly-recorded
+  plays are accurate from this version on.
+
 ## 1.2.10 (2026122312) — 2026-12-23
 
 ### Changed — coverage report rebuilt to be honest, not just pretty

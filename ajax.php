@@ -151,7 +151,17 @@ $cachekey = clean_param($data['cacheKey'] ?? '', PARAM_ALPHANUMEXT);
 // FEAT-CV-SEGMENTTRACKING: the exact credits THIS call was charged, straight from the
 // service's own response -- 0 on a cache-hit reply, the real charge only on the call that
 // actually paid for it. Never recomputed from current tariffs.
-$credits = (int) clean_param($data['credits'] ?? 0, PARAM_INT);
+//
+// BUGFIX (24 Dec 2026): must read 'creditsUsed', NOT 'credits'. The chirp-tts server's
+// response carries two different numbers under those two keys -- 'creditsUsed' is the real
+// per-call charge (small int, e.g. 1), while 'credits' is the CLIENT'S TOTAL REMAINING
+// ACCOUNT BALANCE after the charge (server/routes.ts: `credits: remainingCredits`). Reading
+// 'credits' here summed successive balance readings into creditscharged instead of actual
+// charges, inflating it by orders of magnitude (confirmed live: every segment in one scan
+// burst recorded the same ~11972 "credits" -- the account's balance at the time, not a
+// per-segment cost). Verified against the server's res.json() shape in both the cache-hit
+// and fresh-synthesis branches of the chirp-tts route before this fix.
+$credits = (int) clean_param($data['creditsUsed'] ?? 0, PARAM_INT);
 segments::record($cmid, $courseid, $voiceid, $text, $speakingrate, $covered, $cachekey, $packagerevision, $credits);
 
 // Pass the service response through (ok, audioContent, error, credits).
