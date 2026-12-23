@@ -1,5 +1,85 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.8 (2026122310) — 2026-12-23
+
+### Fixed — critical: upgrade could fail entirely on PostgreSQL
+- `local_chirpvoice_coverage`'s `packagerevision` field (added in 1.2.7, already live) was
+  `CHAR(255)` with an invalid empty-string default on a NOT NULL column. On PostgreSQL this
+  made the table's `cmid_scope` unique index too wide for the database to create at all,
+  aborting the ENTIRE Moodle upgrade with a fatal error -- not just this plugin. Caught by
+  actually running a full Postgres install for the first time (previous releases were only
+  lint-checked, never installed against a real database).
+- Fixed in both places a site could be affected: the original 2026122308 (1.2.7) step, for any
+  site that has not yet completed it, and a new 2026122310 step that shrinks/cleans up the
+  column for any site that already has it from a successful 1.2.7 install (e.g. on MySQL,
+  which tolerated the oversized column). `packagerevision` is now `CHAR(32)` everywhere
+  (ample for a stringified Moodle revision number) with no invalid default.
+- No functional or billing change; this only affects the database schema.
+
+### Added — per-segment playback/charge tracking, going forward (FEAT-CV-SEGMENTTRACKING)
+- Approved 23 Dec 2026: exact per-segment playback and charge tracking for every segment
+  recorded from this version onward. **This does not and cannot recover history** -- existing
+  rows (even ones with a cacheKey/packageRevision from 1.2.7) do not carry enough information
+  to reconstruct exact play counts or credits charged, and are never guessed at; they stay
+  exactly as they are.
+- New columns on `local_chirpvoice_segments`: `voiceid`, `speakingrate`, `playcount`,
+  `creditscharged`, `firstplayedat`, `lastplayedat`. `playcount` increments once per chirp-tts
+  call the service confirmed succeeded (`ok: true`) for that exact segment, whether served
+  fresh or from cache. `creditscharged` sums the exact `credits` figure the service's own
+  response reported for each such call -- 0 on every cache-hit reply, the real charge only on
+  the one call that paid for it -- never recomputed from current tariffs. A failed call counts
+  neither a play nor a charge (a failed attempt is refunded server-side).
+- Repeated/retried requests cannot inflate a charge: the server's own cache-key lease
+  guarantees at most one call per cache key ever reports a nonzero charge, so summing
+  whatever each response reports can never double-bill. See `segments::record()`'s docblock
+  and `tests/segments_test.php` for the exact definitions and acceptance tests (newly
+  generated segment, cache hit, repeated/retried requests, multiple voice settings for the
+  same text, failed call).
+- `cli/import_history.php` / `history_importer.php` now produce real eligible rows (and a
+  full payload: `sourceRecordId`, `sourceUpdatedAt`, `cacheKey`, `playCount`,
+  `creditsCharged`, `audioStatus`, plus `courseId`, `courseModuleId`, `packageRevision`,
+  `voiceId`, `language`, `speakingRate`, `textLength`, `firstPlayedAt`, `lastPlayedAt`) for any
+  row recorded under this version. Rows from before 1.2.8 (no voiceid) and before 1.2.7 (no
+  cacheKey/packageRevision) are both still reported ineligible, with a reason naming which gap.
+- Report (`report.php`): the Credits used and Cost columns are removed from the coverage
+  report -- kept confidential, per instruction (23 Dec 2026). `segments::coverage()` still
+  computes these internally; the report page simply no longer renders them.
+- This approval and this version cover tracking only -- no plugin release, publication,
+  commit, or push has been made as part of this change.
+
+### Added — charge-once-reliable coverage (FEAT-CV-COVERAGEVERIFY)
+- The coverage report's "Fully covered" badge previously meant only "this plugin has, at some
+  point, locally recorded every segment it happened to notice" — it never actually confirmed
+  the audio still existed in the central service's storage. It is now based on a real
+  verification: once someone plays an activity all the way through, a new "Mark scan complete"
+  toolbar action submits every screen and its exact cache key to the central
+  chirp-coverage/verify endpoint, which checks App Storage directly and reports back
+  verified/incomplete. Only a genuine "verified" result shows the green tick; a scan that is
+  partial, failed, or missing audio shows "Scan incomplete" with a count, and an activity never
+  scanned this way shows "Narrated — not yet verified" instead of a false green tick.
+- `ajax.php` now forwards `courseId`, `courseModuleId` and `packageRevision` (read from
+  `mdl_scorm.revision` — no new tracking mechanism needed) to the central chirp-tts call, and
+  stores the server's own returned `cacheKey` against each segment, rather than only the local
+  SHA-1 seghash. A verification is scoped to the SCORM's package revision, so a repackaged
+  activity is never shown as covered until it is scanned again.
+- New `local_chirpvoice_coverage` table records the latest verification result per
+  activity/package-revision/voice/speed scope. New `cachekey`/`packagerevision` columns on
+  `local_chirpvoice_segments` (left NULL on existing rows — never backfilled with a guessed
+  value; see below).
+- New `cli/import_history.php`: maps existing segment rows to the central
+  chirp-history/import contract. In practice this will report 0 eligible rows on every site,
+  including going forward under this version — not just upgrading installs. Confirmed with
+  the server team on 23 Dec 2026: `playCount` and `creditsCharged` are required fields on
+  every import record, not optional, and this plugin has never tracked either value per
+  segment (only a site-wide "cached" flag and a live recomputed total from current pricing).
+  No row can supply them honestly yet. Historical backfill stays a documented no-op until
+  that tracking is added to the schema — see PLUGIN_NOTES.md.
+- `coverage_verifier.php` response parsing corrected to the server's confirmed field names
+  (`missingCacheKeys`, not `missingKeys`) and confirmed error shape (HTTP 503 +
+  `retryable: true` for a storage outage). Added local pre-flight limits — 2,000 screens,
+  5,000 cache keys per screen, 20,000 keys total per scan — so an oversized SCORM activity
+  fails with a clear message instead of a request the server would reject anyway.
+
 ## 1.2.7 (2026122307) — 2026-12-23
 
 ### Changed

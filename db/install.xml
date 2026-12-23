@@ -24,6 +24,14 @@
         <FIELD NAME="wordcount" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Words in this segment's text, counted once and never recounted"/>
         <FIELD NAME="charcount" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Characters this segment is billed on (text capped at 4500 chars, the same cap the toolbar and ajax.php apply before sending it for synthesis), counted once and never recounted"/>
         <FIELD NAME="cached" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 once the LMS Labs service has confirmed this exact segment is synthesised and cached (free to replay from here on), 0 if only seen but not yet confirmed"/>
+        <FIELD NAME="cachekey" TYPE="char" LENGTH="64" NOTNULL="false" COMMENT="FEAT-CV-COVERAGEVERIFY: the authoritative SHA-256 cacheKey returned by the central chirp-tts response for this exact segment. NULL for rows recorded before this field existed (and for any row where the response carried no cacheKey) -- those pre-existing rows are never backfilled with a locally-recomputed hash, because the original text was never retained and the old local seghash used SHA-1, not the server's SHA-256 formula, so any recomputed value would not actually match the server's real cache entry."/>
+        <FIELD NAME="packagerevision" TYPE="char" LENGTH="32" NOTNULL="false" COMMENT="FEAT-CV-COVERAGEVERIFY: the SCORM instance's revision field (mdl_scorm.revision) at the moment this segment was sent for narration -- an attribution/scope value only, never part of the audio cache key. NULL for rows recorded before this field existed. 32 chars is ample for a stringified Moodle revision number; kept short because this field also sits inside a unique composite index on local_chirpvoice_coverage, where a wide CHAR here previously overflowed the index width limit on PostgreSQL (fixed 23 Dec 2026, see upgrade step 2026122310)."/>
+        <FIELD NAME="voiceid" TYPE="char" LENGTH="100" NOTNULL="false" COMMENT="FEAT-CV-SEGMENTTRACKING: language + '-Chirp3-HD-' + voice used for this exact segment, e.g. en-AU-Chirp3-HD-Aoede. NULL for rows recorded before this field existed -- also the eligibility marker for history export, alongside cachekey/packagerevision: only a row with all three is a row this version actually tracked playback/charges for."/>
+        <FIELD NAME="speakingrate" TYPE="number" LENGTH="10" DECIMALS="2" NOTNULL="true" DEFAULT="1" COMMENT="FEAT-CV-SEGMENTTRACKING: speaking rate used for this exact segment. Only meaningful once voiceid is set (see above); unused on older rows."/>
+        <FIELD NAME="playcount" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="FEAT-CV-SEGMENTTRACKING: number of chirp-tts calls for this exact segment that the service confirmed succeeded (ok: true) -- i.e. actually delivered audio, whether served fresh or from cache. Never recomputed or estimated; only ever incremented by one real confirmed response at a time."/>
+        <FIELD NAME="creditscharged" TYPE="number" LENGTH="10" DECIMALS="2" NOTNULL="true" DEFAULT="0" COMMENT="FEAT-CV-SEGMENTTRACKING: sum of the exact per-call 'credits' figure the chirp-tts response reported for this segment (0 on every cache-hit reply, the real charge only on the one call that actually paid for it) -- never computed from current tariffs, only ever the server's own reported amounts, summed as they arrive."/>
+        <FIELD NAME="firstplayedat" TYPE="int" LENGTH="10" NOTNULL="false" COMMENT="FEAT-CV-SEGMENTTRACKING: time() of the first chirp-tts call that the service confirmed succeeded for this segment. NULL if never yet confirmed."/>
+        <FIELD NAME="lastplayedat" TYPE="int" LENGTH="10" NOTNULL="false" COMMENT="FEAT-CV-SEGMENTTRACKING: time() of the most recent chirp-tts call that the service confirmed succeeded for this segment. NULL if never yet confirmed."/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When this segment was first sent for narration"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When this segment's cached status was last confirmed"/>
       </FIELDS>
@@ -33,6 +41,26 @@
       <INDEXES>
         <INDEX NAME="cmid_seghash" UNIQUE="true" FIELDS="cmid, seghash"/>
         <INDEX NAME="courseid" UNIQUE="false" FIELDS="courseid"/>
+      </INDEXES>
+    </TABLE>
+    <TABLE NAME="local_chirpvoice_coverage" COMMENT="FEAT-CV-COVERAGEVERIFY: the most recent authoritative coverage-verify result from the central chirp-tts service for one activity/package-revision/voice scope. Unlike local_chirpvoice_segments (which only remembers local requests), a row here reflects the central service's own confirmation that every distinct cache key in a COMPLETE activity scan has a readable, persistent audio object in App Storage right now. A scope with no row here has simply never been verified -- that is never shown as covered.">
+      <FIELDS>
+        <FIELD NAME="id" TYPE="int" LENGTH="10" NOTNULL="true" SEQUENCE="true"/>
+        <FIELD NAME="cmid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Course module id of the mod_scorm activity"/>
+        <FIELD NAME="packagerevision" TYPE="char" LENGTH="32" NOTNULL="true" COMMENT="mdl_scorm.revision at verification time -- part of the coverage scope, so a repackaged SCORM must be re-verified. Always supplied by coverage_verifier.php, so no DEFAULT is declared (an empty-string DEFAULT on a NOT NULL CHAR column is invalid on some DB drivers, and at 255 chars this field alone made the cmid_scope index below too wide for PostgreSQL -- fixed 23 Dec 2026)."/>
+        <FIELD NAME="voiceid" TYPE="char" LENGTH="100" NOTNULL="true" COMMENT="e.g. en-AU-Chirp3-HD-Aoede -- part of the coverage scope. Always supplied by coverage_verifier.php, so no DEFAULT is declared (see packagerevision comment)."/>
+        <FIELD NAME="speakingrate" TYPE="number" LENGTH="10" DECIMALS="2" NOTNULL="true" DEFAULT="1" COMMENT="Part of the coverage scope"/>
+        <FIELD NAME="status" TYPE="char" LENGTH="20" NOTNULL="true" DEFAULT="incomplete" COMMENT="verified | incomplete | error -- verified means scanComplete was true AND every distinct cache key had a readable persistent audio object"/>
+        <FIELD NAME="screencount" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="How many screens were included in the scan that produced this result"/>
+        <FIELD NAME="missingkeys" TYPE="text" NOTNULL="false" COMMENT="JSON array of cache keys the verifier reported as missing. NULL when status is verified"/>
+        <FIELD NAME="timeverified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When the chirp-coverage/verify call that produced this row was made"/>
+        <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0"/>
+      </FIELDS>
+      <KEYS>
+        <KEY NAME="primary" TYPE="primary" FIELDS="id"/>
+      </KEYS>
+      <INDEXES>
+        <INDEX NAME="cmid_scope" UNIQUE="true" FIELDS="cmid, packagerevision, voiceid, speakingrate"/>
       </INDEXES>
     </TABLE>
   </TABLES>

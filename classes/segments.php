@@ -123,6 +123,24 @@ class segments {
      * A segment already marked covered is never un-marked by a later call — a service error on
      * a replay doesn't erase previous proof that the audio exists.
      *
+     * FEAT-CV-COVERAGEVERIFY: $cachekey should be the server's own cacheKey from the chirp-tts
+     * response, not a locally-recomputed hash — this is what lets a later chirp-coverage/verify
+     * call ask the central service about the exact same cache entry, with no risk of the local
+     * SHA-1 seghash and the server's SHA-256 cacheKey ever disagreeing.
+     *
+     * FEAT-CV-SEGMENTTRACKING: $credits must be the exact per-call figure the chirp-tts
+     * response itself reported (0 on a cache-hit reply, the real charge only on the one call
+     * that actually paid for it) — never a value computed from current tariffs. A confirmed
+     * successful call ($covered === true) counts as exactly one playback and adds exactly
+     * that many credits to the running total, whether this is the first-ever synthesis or a
+     * later cache replay; an unsuccessful call counts neither a play nor a charge (a failed
+     * attempt is refunded server-side, so its real final cost is zero). Playcount and
+     * creditscharged are only ever incremented/added here, never recomputed or reset — a
+     * retried request that reaches this method twice for the same confirmed segment is
+     * recording two real confirmed responses, not inflating a count: the server's own
+     * cache-key lease already guarantees at most one of those two calls can ever report a
+     * nonzero charge, so summing whatever it reports can never double-charge.
+     *
      * @param int $cmid Course module id of the mod_scorm activity.
      * @param int $courseid
      * @param string $voiceid
@@ -130,6 +148,10 @@ class segments {
      * @param float $speakingrate
      * @param bool $covered Whether the service's response for this exact request was a success
      *     (its `ok` field) — meaning this segment's audio now exists in the central cache.
+     * @param string $cachekey The server's own cacheKey from the chirp-tts response, if present.
+     * @param string $packagerevision mdl_scorm.revision at the time this segment was sent.
+     * @param int $credits The exact credits the chirp-tts response reported were charged for
+     *     THIS call (0 on a cache hit). Ignored unless $covered is true.
      * @return void
      */
     public static function record(
@@ -138,7 +160,10 @@ class segments {
         string $voiceid,
         string $text,
         float $speakingrate,
-        bool $covered
+        bool $covered,
+        string $cachekey = '',
+        string $packagerevision = '',
+        int $credits = 0
     ): void {
         global $DB;
 
@@ -152,8 +177,34 @@ class segments {
 
         $existing = $DB->get_record('local_chirpvoice_segments', ['cmid' => $cmid, 'seghash' => $seghash]);
         if ($existing) {
+            $dirty = false;
             if ($covered && !$existing->cached) {
                 $existing->cached = 1;
+                $dirty = true;
+            }
+            if ($cachekey !== '' && empty($existing->cachekey)) {
+                $existing->cachekey = $cachekey;
+                $dirty = true;
+            }
+            if ($packagerevision !== '' && empty($existing->packagerevision)) {
+                $existing->packagerevision = $packagerevision;
+                $dirty = true;
+            }
+            if ($voiceid !== '' && empty($existing->voiceid)) {
+                $existing->voiceid = $voiceid;
+                $existing->speakingrate = $speakingrate;
+                $dirty = true;
+            }
+            if ($covered) {
+                $existing->playcount = (int) $existing->playcount + 1;
+                $existing->creditscharged = (float) $existing->creditscharged + max(0, $credits);
+                $existing->lastplayedat = $now;
+                if (empty($existing->firstplayedat)) {
+                    $existing->firstplayedat = $now;
+                }
+                $dirty = true;
+            }
+            if ($dirty) {
                 $existing->timemodified = $now;
                 $DB->update_record('local_chirpvoice_segments', $existing);
             }
@@ -167,9 +218,42 @@ class segments {
             'wordcount' => self::word_count($text),
             'charcount' => self::char_count($text),
             'cached' => $covered ? 1 : 0,
+            'cachekey' => $cachekey !== '' ? $cachekey : null,
+            'packagerevision' => $packagerevision !== '' ? $packagerevision : null,
+            'voiceid' => $voiceid !== '' ? $voiceid : null,
+            'speakingrate' => $speakingrate,
+            'playcount' => $covered ? 1 : 0,
+            'creditscharged' => $covered ? max(0, $credits) : 0,
+            'firstplayedat' => $covered ? $now : null,
+            'lastplayedat' => $covered ? $now : null,
             'timecreated' => $now,
             'timemodified' => $now,
         ]);
+    }
+
+    /**
+     * The mod_scorm instance's own revision field for a course module — the stable,
+     * already-existing identifier (incremented by Moodle every time the SCORM package is
+     * reuploaded) used as the "packageRevision" part of the coverage scope. No new tracking
+     * mechanism was needed: mod_scorm already keeps exactly this.
+     *
+     * @param int $cmid
+     * @return string Empty string if the course module is not a SCORM activity or was not found.
+     */
+    public static function package_revision_for_cmid(int $cmid): string {
+        global $DB;
+        if ($cmid <= 0) {
+            return '';
+        }
+        $revision = $DB->get_field_sql(
+            "SELECT s.revision
+               FROM {course_modules} cm
+               JOIN {modules} m ON m.id = cm.module AND m.name = 'scorm'
+               JOIN {scorm} s ON s.id = cm.instance
+              WHERE cm.id = :cmid",
+            ['cmid' => $cmid]
+        );
+        return $revision === false ? '' : (string) $revision;
     }
 
     /**

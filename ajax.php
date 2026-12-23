@@ -96,6 +96,11 @@ if ($siteid === '' || $apikey === '') {
 $apiserver = get_config('local_chirpvoice', 'apiserver') ?: 'https://lms-labs.com';
 $apiurl = rtrim($apiserver, '/') . '/api/moodle/chirp-tts';
 
+// FEAT-CV-COVERAGEVERIFY: courseId/courseModuleId/packageRevision are attribution only (per
+// the server handover, never folded into the audio cache key) -- forwarded so the central
+// chirp-coverage/verify step can later be scoped to this exact activity and package revision.
+$packagerevision = segments::package_revision_for_cmid($cmid);
+
 $postdata = json_encode([
     'siteId' => $siteid,
     'apiKey' => $apikey,
@@ -103,6 +108,9 @@ $postdata = json_encode([
     'voice' => $voice,
     'language' => $language,
     'speakingRate' => $speakingrate,
+    'courseId' => $courseid,
+    'courseModuleId' => $cmid,
+    'packageRevision' => $packagerevision,
 ]);
 
 // Release the session lock before the slow external call.
@@ -136,7 +144,15 @@ if (!is_array($data)) {
 // (language + "-Chirp3-HD-" + voice name) so the local hash lines up call to call.
 $voiceid = $language . '-Chirp3-HD-' . $voice;
 $covered = !empty($data['ok']);
-segments::record($cmid, $courseid, $voiceid, $text, $speakingrate, $covered);
+// FEAT-CV-COVERAGEVERIFY: the response's own cacheKey (when present) is the server's
+// authoritative SHA-256 identity for this exact segment -- stored as-is, never recomputed
+// locally, so a later chirp-coverage/verify submission can reference the real cache entry.
+$cachekey = clean_param($data['cacheKey'] ?? '', PARAM_ALPHANUMEXT);
+// FEAT-CV-SEGMENTTRACKING: the exact credits THIS call was charged, straight from the
+// service's own response -- 0 on a cache-hit reply, the real charge only on the call that
+// actually paid for it. Never recomputed from current tariffs.
+$credits = (int) clean_param($data['credits'] ?? 0, PARAM_INT);
+segments::record($cmid, $courseid, $voiceid, $text, $speakingrate, $covered, $cachekey, $packagerevision, $credits);
 
 // Pass the service response through (ok, audioContent, error, credits).
 echo json_encode($data);

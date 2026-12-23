@@ -40,6 +40,7 @@ require_once(__DIR__ . '/../../config.php');
 require_once($CFG->libdir . '/adminlib.php');
 
 use local_chirpvoice\segments;
+use local_chirpvoice\coverage_verifier;
 
 require_login();
 admin_externalpage_setup('local_chirpvoice_report');
@@ -166,9 +167,12 @@ echo html_writer::start_tag('table', ['class' => 'lx-table']);
 
 echo html_writer::start_tag('thead');
 echo html_writer::start_tag('tr');
+// Credits used and cost are intentionally NOT shown on this report -- confidential, per
+// Jamie's instruction (23 Dec 2026). segments::coverage() still computes them internally
+// (used elsewhere), but this page never renders those figures.
 $reportcolstrings = [
     'reportcolcourse', 'reportcolactivity', 'reportcolprogress', 'reportcolchars',
-    'reportcolcredits', 'reportcolcost', 'reportcolstatus', 'reportcolaction',
+    'reportcolstatus', 'reportcolaction',
 ];
 foreach ($reportcolstrings as $colstring) {
     echo html_writer::tag('th', get_string($colstring, 'local_chirpvoice'));
@@ -177,11 +181,7 @@ echo html_writer::end_tag('tr');
 echo html_writer::end_tag('thead');
 
 echo html_writer::start_tag('tbody');
-$totalcredits = 0;
-$totalcost = 0.0;
 foreach ($rows as $row) {
-    $totalcredits += $row->creditsused;
-    $totalcost += $row->costusd;
     $courselink = local_chirpvoice_report_link(
         new moodle_url('/course/view.php', ['id' => $row->courseid]),
         format_string($row->coursefullname)
@@ -209,15 +209,25 @@ foreach ($rows as $row) {
             'total' => number_format((int) $row->totalchars),
         ])
         : get_string('reportcharsnotstarted', 'local_chirpvoice');
-    $creditscell = number_format($row->creditsused);
-    $costcell = '$' . number_format($row->costusd, 2);
 
-    if ($row->fullycovered) {
+    // FEAT-CV-COVERAGEVERIFY: "Fully covered" now means the central service has confirmed
+    // every distinct cache key in a COMPLETE activity scan has a readable, persistent audio
+    // object right now -- not just that this plugin has, at some point, locally seen every
+    // segment it happened to notice. The old self-referential check (uncachedsegments === 0)
+    // is kept only as the fallback "in progress" signal below, never as proof of coverage.
+    $verified = coverage_verifier::current_for_cmid((int) $row->cmid);
+    if ($verified && $verified->status === coverage_verifier::STATUS_VERIFIED) {
         $status = local_chirpvoice_report_badge(get_string('reportfullycovered', 'local_chirpvoice'), 'success');
+    } else if ($verified && $verified->status === coverage_verifier::STATUS_INCOMPLETE) {
+        $missingcount = $verified->missingkeys ? count(json_decode($verified->missingkeys, true) ?: []) : 0;
+        $status = local_chirpvoice_report_badge(
+            get_string('reportscanincomplete', 'local_chirpvoice', $missingcount),
+            'warning'
+        );
     } else if (!$row->hascompletion) {
         $status = local_chirpvoice_report_badge(get_string('reportneedswalkthrough', 'local_chirpvoice'), 'secondary');
     } else {
-        $status = local_chirpvoice_report_badge(get_string('reportinprogress', 'local_chirpvoice'), 'warning');
+        $status = local_chirpvoice_report_badge(get_string('reportnotverified', 'local_chirpvoice'), 'warning');
     }
 
     $playlink = local_chirpvoice_report_link(
@@ -230,8 +240,6 @@ foreach ($rows as $row) {
     echo html_writer::tag('td', $activityname);
     echo html_writer::tag('td', $progress);
     echo html_writer::tag('td', $charcell);
-    echo html_writer::tag('td', $creditscell);
-    echo html_writer::tag('td', $costcell);
     echo html_writer::tag('td', $status);
     echo html_writer::tag('td', $playlink);
     echo html_writer::end_tag('tr');
@@ -239,10 +247,7 @@ foreach ($rows as $row) {
 
 echo html_writer::start_tag('tr', ['class' => 'lx-table-totalrow']);
 echo html_writer::tag('td', get_string('reporttotalrow', 'local_chirpvoice'), ['colspan' => 3]);
-echo html_writer::tag('td', '');
-echo html_writer::tag('td', number_format($totalcredits));
-echo html_writer::tag('td', '$' . number_format($totalcost, 2));
-echo html_writer::tag('td', '', ['colspan' => 2]);
+echo html_writer::tag('td', '', ['colspan' => 3]);
 echo html_writer::end_tag('tr');
 
 echo html_writer::end_tag('tbody');

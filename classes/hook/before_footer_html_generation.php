@@ -63,6 +63,9 @@ class before_footer_html_generation {
 
         $config = [
             'proxyUrl' => (new \moodle_url('/local/chirpvoice/ajax.php'))->out(false),
+            // FEAT-CV-COVERAGEVERIFY: used by the "Mark scan complete" action, teachers/
+            // managers only (gated the same way as the existing gear icon below).
+            'verifyUrl' => (new \moodle_url('/local/chirpvoice/verify.php'))->out(false),
             'sesskey' => sesskey(),
             'defaultVoice' => get_config('local_chirpvoice', 'voice') ?: 'Aoede',
             'defaultLanguage' => get_config('local_chirpvoice', 'language') ?: 'en-AU',
@@ -84,6 +87,8 @@ class before_footer_html_generation {
             'playtitle', 'pausetitle', 'stoptitle', 'geartitle',
             'msgnotconfigured', 'msgnocredits', 'msgerror', 'msgnotext', 'msgbadresponse',
             'msgnetwork', 'msgtimeout', 'msgaudionotready', 'msgaudiofailed',
+            'msgscanmarkcomplete', 'msgscansubmitting', 'msgscanverified', 'msgscanincomplete',
+            'msgscanerror', 'msgscanhint',
         ], 'local_chirpvoice');
         $PAGE->requires->js_call_amd('local_chirpvoice/voiceover', 'init', [$config]);
     }

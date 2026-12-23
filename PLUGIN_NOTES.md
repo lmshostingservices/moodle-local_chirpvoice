@@ -9,8 +9,11 @@ base64 MP3.
 
 ## Billing model (the part that causes support tickets)
 - Charge is **per distinct segment** (voice + language + speaking rate + exact text), not per
-  play. First-ever synthesis of a segment costs 3 credits; every later play of that same segment,
-  by any student, on any later date, is free — the central service caches the audio.
+  play. First-ever synthesis of a segment costs 1-5 credits depending on its character length
+  (since v1.2.0: 3x Google's real per-character Chirp 3 HD rate, floored at 1 credit — see
+  `segments::credits_for_chars()`; the exact Google rate and multiplier are confidential, never
+  put them in any client/admin-visible string, see the 1.2.4 fix below). Every later play of that
+  same segment, by any student, on any later date, is free — the central service caches the audio.
 - Credits are drawn from a **site-wide shared pool** (one LMS Labs Site ID / API key per Moodle
   site), shared across *every* AI feature on the site (this plugin, AI Slideshow, AI quiz tools,
   etc.) — not a per-course or per-plugin budget. A site can run low on credits from unrelated
@@ -163,15 +166,159 @@ finally caught:
 Check both on any brand-new admin-facing PHP file in this plugin before release, not just at
 the next version bump.
 
+## FEAT-CV-COVERAGEVERIFY (1.2.7, 23 Dec 2026) — real charge-once verification
+Root cause this fixes: the WCET/BINDT "credits keep getting chewed up" complaint traced back to
+the coverage report's "Fully covered" badge being self-referential — it only checked that this
+plugin had, at some point, locally recorded every segment it noticed (`uncachedsegments === 0`
+plus Moodle's own unrelated SCORM completion flag), never that the audio actually still existed
+in the central service's storage. Separately, the Replit-agent investigation confirmed three
+REAL mechanisms that can cause genuine re-charging even when local recording looks complete:
+prefetching up to 3 segments ahead, storage read/write failures silently treated as cache
+misses, and no cross-instance lock for simultaneous first-time requests. This release addresses
+the Moodle side: real verification against the server's own storage, not another local guess.
+- `ajax.php` now forwards `courseId`/`courseModuleId`/`packageRevision` to chirp-tts and stores
+  the response's own `cacheKey` (SHA-256) against the segment — never a locally recomputed hash.
+  The OLD local `seghash` is SHA-1 of a slightly different formula and was never guaranteed to
+  match the server's real cache entry; this is why historical backfill (below) can't use it.
+- New "Mark scan complete" toolbar button (teacher/manager only, same gating as the gear icon)
+  accumulates every screen + cacheKey seen this session (`amd/src/voiceover.js`'s `scanManifest`,
+  keyed by a screen id derived from the iframe's own hash-route, falling back to a content
+  fingerprint) and submits it to `verify.php` -> `classes/coverage_verifier.php` ->
+  POST `/api/moodle/chirp-coverage/verify`. The toolbar never decides a scan is complete on its
+  own — only a teacher clicking that button does, matching the server's own
+  "scanComplete is an assertion from the Moodle crawler, not independent proof" stance.
+- `report.php`'s green tick now reads `local_chirpvoice_coverage` (one row per
+  cmid+packagerevision+voiceid+speakingrate scope) instead of the old self-referential SQL. A
+  verification is scoped to the CURRENT `mdl_scorm.revision` — reuploading the SCORM package
+  invalidates any prior green tick until it's scanned again (`coverage_verifier::current_for_cmid()`).
+- **Historical backfill is a near-total dead end for existing installs, by design, not a bug.**
+  `cli/import_history.php` / `classes/history_importer.php` map segment rows to the central
+  chirp-history/import contract, but the legacy schema (every row before this version) never
+  stored a per-segment voiceId, language, speaking rate, or the server's cacheKey — and the old
+  report's "creditsused" was ALWAYS a live recomputation from today's pricing constants, never
+  the real historical charge. There is nothing honest to send for those rows, so the script
+  reports them `ineligible` with a reason rather than fabricating a cacheKey or a credits figure.
+  It only becomes useful for segments recorded going forward under 1.2.7+.
+- **Update, 23 Dec 2026 (confirmed with the server team, not assumed):** backfill is NOT just a
+  legacy-only gap — it's a dead end going forward too, until a schema change is made. The real
+  chirp-history/import contract requires `playCount` and `creditsCharged` on every record (not
+  optional, as first assumed from the handover doc's prose), and this plugin has never tracked
+  either value per segment — only a site-wide `cached` flag and a live recomputed total. So
+  `history_importer::map_row()` now returns `null` (ineligible) unconditionally, even for a row
+  that DOES have a `cachekey`+`packagerevision` from 1.2.7+. **To make backfill ever produce a
+  single eligible row, two new columns (`playcount`, `creditscharged`) and the instrumentation
+  to populate them per segment would need to be added — this is a real schema/feature decision,
+  not done in 1.2.7, and not something to build without asking first.**
+  Also corrected against the now-confirmed real contract (was previously guessed from the
+  handover doc's prose, now verified): `chirp-coverage/verify`'s missing-keys field is
+  `missingCacheKeys`, not `missingKeys`; a storage-outage service error is HTTP 503 with
+  `retryable: true`; success responses also carry `scanComplete`, `screenCount`,
+  `segmentCount`, `cachedSegments`, `manifestHash` (not all currently stored — only
+  `missingkeys`/`screencount` are persisted, the rest are available in the response if needed
+  later); incomplete results may carry `reason` (`scan_incomplete`, `no_segments`,
+  `missing_audio`). Server caps a single verify call at 2,000 screens / 5,000 keys per screen /
+  20,000 keys total / 1 MB body — `coverage_verifier::verify()` now checks these locally before
+  ever calling the network, so an oversized SCORM package fails with a clear message instead of
+  a server rejection that would otherwise look like a transient network error.
+  As of 23 Dec 2026 the server endpoints return HTTP 404 on the deployed app (migrations
+  0035/0036 not yet applied, not yet live) — nothing above has been exercised against the real
+  server yet, only unit-tested against the confirmed contract shape.
+- If you touch `amd/src/voiceover.js`'s screen-id logic again: Rise 360 does not always
+  hash-route reliably on first load (the SPA can take a moment to settle the URL), so the
+  content-fingerprint fallback (`fp:` + first 80 chars of the first segment) matters more than
+  it looks like it should — don't remove it to "simplify".
+
+## FEAT-CV-SEGMENTTRACKING (1.2.8, 23 Dec 2026) — per-segment playback/charge tracking
+Approved explicitly, going-forward tracking only — does NOT recover history, and does not
+authorize a release/publish (none was done as part of this).
+- New columns on `local_chirpvoice_segments`: `voiceid`, `speakingrate`, `playcount`,
+  `creditscharged`, `firstplayedat`, `lastplayedat`. Together with the existing `cachekey`/
+  `packagerevision` (1.2.7), a row having ALL of `cachekey`+`packagerevision`+`voiceid` is the
+  eligibility marker `history_importer` uses — a row missing any one of them was recorded
+  before the version that started tracking it, and is reported ineligible rather than guessed.
+- **Playback definition** (document this precisely if it's ever questioned): a playback is
+  counted once per chirp-tts call the service confirmed succeeded (`ok: true`) for that exact
+  segment (same cmid + voice + language + rate + text) — whether served fresh or from cache.
+  `creditscharged` sums the exact `credits` figure that call's own response reported (0 on a
+  cache hit, the real charge only on the call that paid for it) — never recomputed from
+  current tariffs. A failed call (`ok: false`) counts neither a play nor a charge.
+- **Why retries can't double-charge:** the server's own cache-key lease guarantees at most one
+  call per cache key ever reports a nonzero `credits` figure (`server/chirpTtsPersistence.ts`'s
+  `claim()`/`complete()`/`fail()` — confirmed by reading the actual server source, not
+  assumed). Moodle just sums whatever each response says, so summing across any number of
+  retries is safe by construction — no idempotency key needed on this side.
+- `segments::record()` grew one new trailing param, `int $credits = 0` — the exact per-call
+  credits figure. `ajax.php` extracts it from the chirp-tts response's `credits` field
+  (confirmed exact-charge-for-this-call semantics by reading `getOrSynthesizeChirpAudio()` in
+  the Replit app's `server/chirpTtsPersistence.ts`: 0 on any cache hit, `claim.creditsUsed`
+  — the real charge — only on first-ever synthesis).
+- `history_importer::map_row()` now builds the REAL confirmed chirp-history/import payload
+  (verified against `ChirpHistoricalReportRecord` in the server's own `chirpTtsPersistence.ts`,
+  not guessed from the handover doc's prose): required `sourceRecordId`, `sourceUpdatedAt`,
+  `cacheKey`, `playCount`, `creditsCharged`, `audioStatus` (`"present"` if this plugin's own
+  `cached` flag is set, else `"unknown"`, never a guessed `"missing"` — the server's own import
+  logic re-verifies storage/receipt evidence anyway, so a report row alone can never mint a
+  free entitlement); optional `courseId`, `courseModuleId`, `packageRevision`, `voiceId`,
+  `language` (parsed from the stored combined `voiceid`), `speakingRate`, `textLength`,
+  `firstPlayedAt`, `lastPlayedAt` are all included since they're known exactly.
+- Report (`report.php`): Credits used and Cost columns removed from the UI entirely — kept
+  confidential, per instruction (23 Dec 2026). `segments::coverage()`'s SQL still computes
+  `creditsused`/`costusd` internally (untouched, may still be used elsewhere); only the
+  report page's rendering changed.
+- Tests (`tests/segments_test.php`, `tests/history_importer_test.php`) cover every acceptance
+  case named: database upgrade (via `field_exists()` guards in `db/upgrade.php`, same pattern
+  as 1.2.7), a newly generated segment, a cache hit, repeated/retried requests, multiple voice
+  settings for the same text, a failed call, and report export/import (full eligible payload
+  shape, and the in-between "1.2.7 but not 1.2.8" ineligible case). All 19 tests actually run
+  (not just lint-checked) against a real Moodle + PostgreSQL install -- see the bug this caught,
+  below.
+
+### Caught by actually running it: a CHAR(255) column that could break upgrades on PostgreSQL (1.2.8, 2026122310)
+Every release before this one was lint-checked (`php -l`, `phpcs --standard=moodle`) but never
+actually installed against a real database. The first time `admin/tool/phpunit/cli/init.php`
+was run for real (Postgres backend), `local_chirpvoice_coverage`'s `cmid_scope` unique index
+(`cmid, packagerevision, voiceid, speakingrate`, with `packagerevision` declared `CHAR(255)`
+and an invalid `''` default on a NOT NULL column since 1.2.7) was too wide for PostgreSQL to
+create the index at all -- a fatal `coding_exception` that aborts the **entire Moodle upgrade**,
+not just this plugin's. `packagerevision` only ever holds a stringified `mdl_scorm.revision`
+(a small int) -- 255 chars was never needed, just an unexamined default length.
+- **Lesson for every future release of this plugin**: before calling anything "release ready",
+  actually run `admin/tool/phpunit/cli/init.php` against a real database at least once (ideally
+  PostgreSQL, since it enforces index-width limits that MySQL is more forgiving about and so
+  can silently hide this class of bug) and run the plugin's own PHPUnit suite. Lint passing is
+  not evidence the schema installs.
+- **Local test-rig recipe that works in this sandbox** (no internet access to getcomposer.org,
+  so Moodle's own `init.php` composer.phar bootstrap fails -- use the system `composer` binary
+  directly against Moodle core's own `composer.json` instead): a full Moodle 5.1 core checkout
+  with `node_modules`/`.stylelintrc` already lives at `/tmp/moodle_core` in this environment (put
+  there by an earlier session) -- `COMPOSER_ALLOW_SUPERUSER=1 composer install` from `/tmp/moodle_core`
+  pulls PHPUnit without needing composer.phar. Start Postgres (`service postgresql start`),
+  create a role/db, `locale-gen en_AU.UTF-8` (init.php requires it), raise `max_input_vars` to
+  at least 5000 in `php.ini`, write `public/config.php` (Moodle 5.x's dirroot is `public/`, not
+  the checkout root), copy the plugin into `public/local/<component>/`, then
+  `php admin/tool/phpunit/cli/init.php` and `php vendor/bin/phpunit --configuration
+  /tmp/moodle_core/phpunit.xml public/local/<component>/tests/<file>_test.php` (run from
+  `/tmp/moodle_core`, not `public/`). Also fixed along the way: `create_module('scorm', ...)`
+  in a test needs `$this->setAdminUser()` first (its generator requires a current user) --
+  every test file's `setUp()` here calls it.
+- The same recipe also confirmed the grunt AMD build pipeline works end to end (`grunt
+  stylelint:css --root=public/local/<component>` and `grunt amd --root=...`) when the plugin is
+  copied into a real checkout under `public/local/`, which is how its real CI builds it too.
+
 ## Key files
 - `ajax.php` — AJAX proxy to the central TTS service; the only place credits are spent.
 - `amd/src/voiceover.js` — toolbar UI/logic (DOM text extraction, play/pause, prefetch).
 - `classes/options.php` — voice/language options, site credentials, course-level overrides.
 - `classes/segments.php` — coverage ledger (see above).
+- `classes/coverage_verifier.php` — submits a full-activity scan to chirp-coverage/verify,
+  stores the result in `local_chirpvoice_coverage`.
+- `classes/history_importer.php` / `cli/import_history.php` — historical backfill mapper
+  (see FEAT-CV-COVERAGEVERIFY above for why it's mostly a no-op on upgrade).
+- `verify.php` — AJAX proxy the toolbar's "Mark scan complete" button posts to.
 - `course_settings.php` — teacher-facing per-course voice/accent picker.
 - `report.php` — site-wide coverage report (admin).
 - `db/install.xml` / `db/upgrade.php` — `local_chirpvoice_course_settings`,
-  `local_chirpvoice_segments`.
+  `local_chirpvoice_segments`, `local_chirpvoice_coverage`.
 
 ## How to test
 No live test site URL recorded yet for this plugin specifically — use the standard LMS Hosting

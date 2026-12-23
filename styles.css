@@ -145,3 +145,17 @@
     color: #7dd3fc;
     background: rgba(125, 211, 252, 0.12);
 }
+
+/* ── FEAT-CV-COVERAGEVERIFY: "Mark scan complete" button — teacher/manager only ───────── */
+.chirp-scan-btn {
+    font-size: 11px;
+    font-weight: 600;
+    color: #bbf7d0;
+    border: 1px solid rgba(187, 247, 208, 0.35);
+    white-space: nowrap;
+    padding: 4px 8px;
+}
+
+.chirp-scan-btn:hover {
+    background: rgba(187, 247, 208, 0.12);
+}

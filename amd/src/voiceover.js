@@ -39,6 +39,14 @@ define([], function() {
     var iframeDoc = null;
     var iframeObs = null;
     var segments = []; // [{el, text}] current page segments
+
+    // FEAT-CV-COVERAGEVERIFY: unlike `segments` (reset every time rebuildIcons() runs, i.e.
+    // every screen change), scanManifest accumulates for the WHOLE activity for as long as
+    // this player page stays open — every screen the toolbar has rendered segments for, and
+    // every cacheKey the central service has returned for a segment on that screen. This is
+    // what "Mark scan complete" submits; it is never reset mid-session, only on page load.
+    var scanManifest = {}; // { screenId: { cacheKeys: { key: true, ... } } }
+    var currentScreenId = null;
     var isPlaying = false;
     var isPaused = false;
     var curIdx = 0;
@@ -198,6 +206,15 @@ define([], function() {
                        '" target="_blank" title="' + esc(str('geartitle')) + '">&#9881;</a>';
         }
 
+        // FEAT-CV-COVERAGEVERIFY: same gating as the gear icon above — only someone who can
+        // manage the course (i.e. the person doing the walkthrough, not a student) can assert
+        // a scan is complete.
+        var scanButton = '';
+        if (MCfg.canManageCourse && MCfg.verifyUrl) {
+            scanButton = '<button id="chirp-scan-complete" class="chirp-btn chirp-scan-btn" ' +
+                'title="' + esc(str('msgscanhint')) + '">' + esc(str('msgscanmarkcomplete')) + '</button>';
+        }
+
         toolbar = document.createElement('div');
         toolbar.id = 'chirp-toolbar';
         toolbar.innerHTML =
@@ -212,6 +229,7 @@ define([], function() {
             esc(str('pausetitle')) + '">' + pauseLabel() + '</button>' +
             '<button id="chirp-stop" class="chirp-btn chirp-stop" disabled title="' +
             esc(str('stoptitle')) + '">&#9632; ' + esc(str('stop')) + '</button>' +
+            scanButton +
             '<span id="chirp-status" class="chirp-status" role="status" aria-live="polite"></span>';
 
         document.body.appendChild(toolbar);
@@ -219,6 +237,11 @@ define([], function() {
         document.getElementById('chirp-play').addEventListener('click', onPlayAll);
         document.getElementById('chirp-pause').addEventListener('click', onPauseResume);
         document.getElementById('chirp-stop').addEventListener('click', onStop);
+
+        var scanBtnEl = document.getElementById('chirp-scan-complete');
+        if (scanBtnEl) {
+            scanBtnEl.addEventListener('click', onMarkScanComplete);
+        }
 
         document.getElementById('chirp-slower').addEventListener('click', function() {
             var idx = SPEED_STEPS.indexOf(chirpSpeed);
@@ -651,6 +674,15 @@ define([], function() {
 
         segments = extractSegments(doc);
 
+        // FEAT-CV-COVERAGEVERIFY: register this screen in the running scan manifest (or
+        // re-select it, if the teacher has navigated back to a screen already seen this
+        // session — never wipe cacheKeys already recorded for it).
+        currentScreenId = computeScreenId(doc, segments);
+        if (segments.length > 0 && !scanManifest[currentScreenId]) {
+            scanManifest[currentScreenId] = {cacheKeys: {}};
+        }
+        updateScanButton();
+
         // Per-paragraph icons removed (v1.1.6) — use the toolbar Play button.
         var count = segments.length;
         if (count === 0) {
@@ -664,6 +696,52 @@ define([], function() {
             pendingPlay = false;
             unlockAudioCtx(startPlayback);
         }
+    }
+
+    /**
+     * A stable-enough id for "which screen is this", so the full-activity scan manifest can
+     * tell screens apart across Rise 360's SPA navigation. Rise 360 typically hash-routes
+     * (e.g. #/lessons/<id>/screens/<id>), so the iframe's own location is tried first; a
+     * content fingerprint (first segment's text, which does not change if the same screen is
+     * revisited) is the fallback for anything that does not hash-route.
+     *
+     * @param {*} doc
+     * @param {Array} segs Segments just extracted for this screen.
+     * @returns {string}
+     */
+    function computeScreenId(doc, segs) {
+        try {
+            var win = doc.defaultView || doc.parentWindow;
+            if (win && win.location) {
+                var routed = (win.location.hash || '') + (win.location.pathname || '');
+                routed = routed.replace(/^#?\/?/, '').trim();
+                if (routed.length > 0) {
+                    return routed;
+                }
+            }
+        } catch (e) { /* Cross-origin or detached frame — fall through to fingerprint. */ }
+
+        if (segs && segs.length > 0 && segs[0].text) {
+            return 'fp:' + segs[0].text.substring(0, 80);
+        }
+        return 'unknown';
+    }
+
+    /**
+     * Adds one confirmed cacheKey to the running scan manifest for a screen.
+     *
+     * @param {string} screenId
+     * @param {string} cacheKey
+     */
+    function recordCacheKey(screenId, cacheKey) {
+        if (!screenId) {
+            return;
+        }
+        if (!scanManifest[screenId]) {
+            scanManifest[screenId] = {cacheKeys: {}};
+        }
+        scanManifest[screenId].cacheKeys[cacheKey] = true;
+        updateScanButton();
     }
 
     /**
@@ -1114,6 +1192,84 @@ define([], function() {
         finishAll();
     }
 
+    // ── FEAT-CV-COVERAGEVERIFY: full-activity scan submission ─────────────────
+    // The toolbar never decides for itself that a scan is "complete" — only the person doing
+    // the walkthrough does, by clicking this once they have genuinely played through every
+    // screen. What gets submitted is exactly what scanManifest has accumulated this session;
+    // nothing here invents coverage for a screen never actually visited.
+    /**
+     * Reflects how many screens have been seen this session on the scan-complete button,
+     * so the person doing the walkthrough has a running sense of progress.
+     */
+    function updateScanButton() {
+        var btn = document.getElementById('chirp-scan-complete');
+        if (!btn) {
+            return;
+        }
+        var screenCount = Object.keys(scanManifest).length;
+        btn.textContent = str('msgscanmarkcomplete') + (screenCount > 0 ? ' (' + screenCount + ')' : '');
+    }
+
+    /**
+     * Submits the accumulated scanManifest to verify.php with scanComplete:true.
+     */
+    function onMarkScanComplete() {
+        var screenIds = Object.keys(scanManifest);
+        if (screenIds.length === 0) {
+            notify(str('msgscanhint'), false);
+            return;
+        }
+
+        var screens = screenIds.map(function(id) {
+            return {
+                screenId: id,
+                cacheKeys: Object.keys(scanManifest[id].cacheKeys)
+            };
+        });
+
+        setStatus(str('msgscansubmitting'));
+
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', MCfg.verifyUrl, true);
+        xhr.setRequestHeader('Content-Type', 'application/json');
+        xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+        xhr.timeout = 30000;
+
+        xhr.onload = function() {
+            var resp;
+            try {
+                resp = JSON.parse(xhr.responseText);
+            } catch (e) {
+                notify(str('msgbadresponse'), true);
+                return;
+            }
+            if (!resp) {
+                notify(str('msgbadresponse'), true);
+            } else if (resp.status === 'verified') {
+                notify(str('msgscanverified'), false);
+            } else if (resp.status === 'incomplete') {
+                var missing = (resp.missingKeys && resp.missingKeys.length) || 0;
+                notify(str('msgscanincomplete', missing), false);
+            } else {
+                notify(str('msgscanerror', resp.error || ''), true);
+            }
+        };
+        xhr.onerror = xhr.ontimeout = function() {
+            notify(str('msgscanerror', str('msgnetwork')), true);
+        };
+
+        xhr.send(JSON.stringify({
+            sesskey: MCfg.sesskey,
+            courseid: MCfg.courseId || 0,
+            cmid: MCfg.cmId || 0,
+            voice: resolvedVoice,
+            language: resolvedLang,
+            speakingRate: chirpSpeed,
+            scanComplete: true,
+            screens: screens
+        }));
+    }
+
     /**
      *
      */
@@ -1235,6 +1391,7 @@ define([], function() {
 
         var voice = resolvedVoice;
         var lang = resolvedLang;
+        var screenIdAtSend = currentScreenId; // FEAT-CV-COVERAGEVERIFY
 
         var xhr = new XMLHttpRequest();
         xhr.open('POST', MCfg.proxyUrl, true);
@@ -1254,6 +1411,9 @@ define([], function() {
                 return;
             }
             if (resp && resp.ok && resp.audioContent) {
+                if (resp.cacheKey) {
+                    recordCacheKey(screenIdAtSend, resp.cacheKey);
+                }
                 playBase64(resp.audioContent, onDone);
             } else {
                 var msg = (resp && resp.error) ? resp.error : 'TTS request failed';
@@ -1349,6 +1509,7 @@ define([], function() {
         // (baked at the old speakingRate). Discard it so the correct-speed audio
         // is fetched fresh when the segment actually plays.
         var speedWhenSent = chirpSpeed;
+        var screenIdAtSend = currentScreenId; // FEAT-CV-COVERAGEVERIFY
 
         var xhr = new XMLHttpRequest();
         xhr.open('POST', MCfg.proxyUrl, true);
@@ -1364,6 +1525,9 @@ define([], function() {
             try {
                 var resp = JSON.parse(xhr.responseText);
                 if (resp && resp.ok && resp.audioContent) {
+                    if (resp.cacheKey) {
+                        recordCacheKey(screenIdAtSend, resp.cacheKey);
+                    }
                     var raw = atob(resp.audioContent);
                     var buf = new Uint8Array(raw.length);
                     for (var i = 0; i < raw.length; i++) {
