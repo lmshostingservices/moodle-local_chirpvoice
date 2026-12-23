@@ -54,6 +54,34 @@ activities were fully paid-for/cached, so a client could hit the "pay again" wal
 - Report page: `report.php`, registered under Site administration → Reports as
   `local_chirpvoice_report`, gated by a new capability `local/chirpvoice:viewreport` (manager
   archetype only — it's site-wide, spans every course).
+- Built with the Moodle Design System (`@moodlehq/design-system`, pulled 5.7.0) plus the LMS
+  Labs premium layer, per the `moodle-design-system-premium` skill — not plain Bootstrap/
+  `html_table`. `report.css` (loaded only on this page via `$PAGE->requires->css()`, not
+  site-wide) was assembled by hand from the npm package's compiled CSS for Badge, Button, Link,
+  Progress bar and Alert (component markup reproduced server-side in `report.php` to match each
+  component's exact class structure — see each component's compiled `.js` in the package for the
+  canonical class list if rebuilding this). `report.php` uses Link, not Button, for the two
+  navigation links ("Play it through", course name) — MDS's own rule is Button is never for
+  navigation. A results table has no MDS component, so it's an LMS Labs pattern (`.lx-table`)
+  built from MDS tokens, per that skill's guidance for anything MDS doesn't cover.
+  - **Icons**: MDS ships Alert's category icons as inline `data:image/svg+xml` CSS, which
+    Moodle's plugin CI rejects (`function-url-scheme-disallowed-list`). Extracted all 4
+    (info/success/warning/danger) to `pix/alerticon-<variant>-<hash>.svg` and rewrote the CSS to
+    `url([[pix:local_chirpvoice|<name>]])`, Moodle's own pix-resolution syntax. Only `alert-info`
+    is actually used on this page (the "no SCORM activities" empty state) but all 4 were
+    extracted since the shipped CSS must pass CI regardless of which variant is exercised at
+    runtime.
+  - 4-space indentation applied by hand (MDS ships 2-space) — Moodle plugin CI requires 4.
+    Checked for syntax validity with generic `stylelint` (no rules), not Moodle's actual
+    plugin-CI stylelint config, since no `stylelint-config-moodle`-equivalent package is
+    published to npm — **run the real Moodle plugin CI stylelint pass before release** and fix
+    anything it flags that a bare syntax check wouldn't catch (one-declaration-per-line, brace
+    placement, hex length, etc.).
+  - Escaping: `format_string()` and `get_string()` output is already safe for direct HTML
+    insertion by Moodle convention (format_string's default `escape` option) — the helper
+    functions in `report.php` (badge/link/alert) deliberately do NOT call `s()` on their label/
+    message params, to avoid double-escaping entities (an early draft got this wrong — caught
+    before release, not after).
 - Quick Links (`block_aiplugin_nav`): `local_chirpvoice` is already registered there (settings,
   plugin-manager card, docs link). To surface this report in its Reports dropdown too, add
   `'report_url' => '/local/chirpvoice/report.php',` to the `local_chirpvoice` entry in

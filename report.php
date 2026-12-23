@@ -26,6 +26,11 @@
  * never drives the player itself, it only reads back what the player's own voiceover toolbar
  * has already reported.
  *
+ * Built with the Moodle Design System (Badge, Link, Progress bar, Alert components) plus the
+ * LMS Labs premium styling layer, loaded from report.css (not site-wide — this page only).
+ * A results table has no MDS component, so it is an LMS Labs pattern (.lx-table) built from
+ * MDS tokens, per that design system's own guidance for anything it doesn't cover.
+ *
  * @package    local_chirpvoice
  * @copyright  2026 LMS Labs
  * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
@@ -40,77 +45,177 @@ admin_externalpage_setup('local_chirpvoice_report');
 
 $context = context_system::instance();
 
+$PAGE->requires->css('/local/chirpvoice/report.css');
+
+/**
+ * Render an MDS Badge: <span class="mds-badge badge mds-badge--{variant}">{label}</span>.
+ *
+ * @param string $label
+ * @param string $variant One of primary, secondary, success, danger, warning, info.
+ * @return string
+ */
+function local_chirpvoice_report_badge(string $label, string $variant): string {
+    // $label is a get_string() result, already safe for direct HTML insertion (Moodle
+    // convention — not re-escaped here, matching how every other page in this plugin uses it).
+    return html_writer::span(
+        $label,
+        "mds-badge badge mds-badge--{$variant}"
+    );
+}
+
+/**
+ * Render an MDS Link (never Button, for navigation — see MDS Button rules): opens in a new
+ * tab since it leaves the report to the real SCORM player.
+ *
+ * @param moodle_url $url
+ * @param string $label
+ * @return string
+ */
+function local_chirpvoice_report_link(moodle_url $url, string $label): string {
+    // $label is already safe HTML (a get_string() result, or format_string() output for the
+    // course-name link — both are Moodle's own "safe to print" contract, not re-escaped here).
+    return html_writer::link(
+        $url,
+        html_writer::span($label, 'mds-link__label'),
+        [
+            'class' => 'mds-link mds-link--primary',
+            'target' => '_blank',
+            'rel' => 'noopener noreferrer',
+        ]
+    );
+}
+
+/**
+ * Render an MDS Progress bar, inline-labelled ("1,234 / 5,000 words"), mapped to one of the
+ * component's own visual states (empty / in-progress / completed) from count alone, exactly
+ * as the component itself derives it from value vs max.
+ *
+ * @param int $cached
+ * @param int $total
+ * @return string
+ */
+function local_chirpvoice_report_progress(int $cached, int $total): string {
+    $max = max($total, 1);
+    $value = min($cached, $max);
+    $fillpercent = $total > 0 ? ($value / $max) * 100 : 0;
+    $status = $fillpercent <= 0 ? 'empty' : ($fillpercent >= 100 ? 'completed' : 'in-progress');
+
+    $count = $total > 0
+        ? get_string('reportwordsofwords', 'local_chirpvoice', (object) [
+            'cached' => number_format($cached),
+            'total' => number_format($total),
+        ])
+        : get_string('reportnotstarted', 'local_chirpvoice');
+
+    $track = html_writer::div('', 'mds-progress-bar-fill progress-bar', [
+        'style' => 'width:' . $fillpercent . '%',
+    ]);
+    $track = html_writer::div($track, 'mds-progress-bar-track progress', [
+        'role' => 'progressbar',
+        'aria-valuenow' => $value,
+        'aria-valuemin' => 0,
+        'aria-valuemax' => $max,
+        'aria-label' => $count,
+    ]);
+    $countspan = html_writer::span(s($count), 'mds-progress-bar-count');
+
+    return html_writer::div(
+        $track . $countspan,
+        "mds-progress-bar mds-progress-bar--label-inline mds-progress-bar--{$status}"
+    );
+}
+
+/**
+ * Render a non-dismissible MDS Alert (info variant), matching the component's own markup
+ * exactly (icon-wrap + content + text, no dismiss control).
+ *
+ * @param string $message
+ * @return string
+ */
+function local_chirpvoice_report_alert(string $message): string {
+    $icon = html_writer::span('', 'mds-alert-icon');
+    $iconwrap = html_writer::span($icon, 'mds-alert-icon-wrap', ['aria-hidden' => 'true']);
+    // $message is a get_string() result, safe for direct HTML insertion per Moodle convention.
+    $text = html_writer::tag('p', $message, ['class' => 'mds-alert-message']);
+    $textwrap = html_writer::div($text, 'mds-alert-text', ['role' => 'status']);
+    $content = html_writer::div($textwrap, 'mds-alert-content');
+    return html_writer::div($iconwrap . $content, 'mds-alert alert mds-alert--info alert-info mds-alert--no-title');
+}
+
 echo $OUTPUT->header();
+
+echo html_writer::start_div('lx-page mds-premium');
+echo html_writer::start_div('lx-card');
+
 echo $OUTPUT->heading(get_string('reporttitle', 'local_chirpvoice'));
-echo html_writer::tag('p', get_string('reportdesc', 'local_chirpvoice'), ['class' => 'text-muted']);
+echo html_writer::tag('p', get_string('reportdesc', 'local_chirpvoice'), ['class' => 'mds-text-subtle']);
 
 $rows = segments::coverage();
 
 if (!$rows) {
-    echo $OUTPUT->notification(get_string('reportnoscorm', 'local_chirpvoice'), \core\output\notification::NOTIFY_INFO);
+    echo local_chirpvoice_report_alert(get_string('reportnoscorm', 'local_chirpvoice'));
+    echo html_writer::end_div();
+    echo html_writer::end_div();
     echo $OUTPUT->footer();
     exit;
 }
 
-$table = new html_table();
-$table->head = [
-    get_string('reportcolcourse', 'local_chirpvoice'),
-    get_string('reportcolactivity', 'local_chirpvoice'),
-    get_string('reportcolprogress', 'local_chirpvoice'),
-    get_string('reportcolstatus', 'local_chirpvoice'),
-    get_string('reportcolaction', 'local_chirpvoice'),
-];
-$table->attributes['class'] = 'generaltable local-chirpvoice-report';
+echo html_writer::start_div('lx-table-wrap');
+echo html_writer::start_tag('table', ['class' => 'lx-table']);
 
+echo html_writer::start_tag('thead');
+echo html_writer::start_tag('tr');
+foreach ([
+    'reportcolcourse', 'reportcolactivity', 'reportcolprogress', 'reportcolstatus', 'reportcolaction',
+] as $colstring) {
+    echo html_writer::tag('th', get_string($colstring, 'local_chirpvoice'));
+}
+echo html_writer::end_tag('tr');
+echo html_writer::end_tag('thead');
+
+echo html_writer::start_tag('tbody');
 foreach ($rows as $row) {
-    $courselink = html_writer::link(
+    $courselink = local_chirpvoice_report_link(
         new moodle_url('/course/view.php', ['id' => $row->courseid]),
         format_string($row->coursefullname)
     );
 
+    // format_string() already escapes for HTML output (its default 'escape' option) — do not
+    // re-escape, or entities like an apostrophe in a course/activity name show up doubled.
     $activityname = format_string($row->name);
 
-    if ((int) $row->totalwords === 0) {
-        $progress = get_string('reportnotstarted', 'local_chirpvoice');
-    } else {
-        $progress = get_string('reportwordsofwords', 'local_chirpvoice', (object) [
-            'cached' => number_format((int) $row->cachedwords),
-            'total' => number_format((int) $row->totalwords),
-        ]);
-    }
+    $progress = local_chirpvoice_report_progress((int) $row->cachedwords, (int) $row->totalwords);
 
     if ($row->fullycovered) {
-        $status = html_writer::span(
-            '✓ ' . get_string('reportfullycovered', 'local_chirpvoice'),
-            'local-chirpvoice-covered text-success font-weight-bold'
-        );
+        $status = local_chirpvoice_report_badge(get_string('reportfullycovered', 'local_chirpvoice'), 'success');
     } else if (!$row->hascompletion) {
-        $status = html_writer::span(
-            get_string('reportneedswalkthrough', 'local_chirpvoice'),
-            'local-chirpvoice-pending text-muted'
-        );
+        $status = local_chirpvoice_report_badge(get_string('reportneedswalkthrough', 'local_chirpvoice'), 'secondary');
     } else {
-        $status = html_writer::span(
-            get_string('reportinprogress', 'local_chirpvoice'),
-            'local-chirpvoice-pending text-warning'
-        );
+        $status = local_chirpvoice_report_badge(get_string('reportinprogress', 'local_chirpvoice'), 'warning');
     }
 
-    $playlink = html_writer::link(
+    $playlink = local_chirpvoice_report_link(
         new moodle_url('/mod/scorm/view.php', ['id' => $row->cmid]),
-        get_string('reportplaythrough', 'local_chirpvoice'),
-        ['class' => 'btn btn-sm btn-primary', 'target' => '_blank']
+        get_string('reportplaythrough', 'local_chirpvoice')
     );
 
-    $table->data[] = [$courselink, $activityname, $progress, $status, $playlink];
+    echo html_writer::start_tag('tr');
+    echo html_writer::tag('td', $courselink);
+    echo html_writer::tag('td', $activityname);
+    echo html_writer::tag('td', $progress);
+    echo html_writer::tag('td', $status);
+    echo html_writer::tag('td', $playlink);
+    echo html_writer::end_tag('tr');
 }
+echo html_writer::end_tag('tbody');
 
-echo html_writer::table($table);
+echo html_writer::end_tag('table');
+echo html_writer::end_div();
 
-echo html_writer::tag(
-    'p',
-    get_string('reportfooter', 'local_chirpvoice'),
-    ['class' => 'text-muted small mt-4 pt-3 border-top']
-);
+echo html_writer::empty_tag('hr', ['class' => 'lx-divider']);
+echo html_writer::tag('p', get_string('reportfooter', 'local_chirpvoice'), ['class' => 'mds-text-subtle']);
+
+echo html_writer::end_div();
+echo html_writer::end_div();
 
 echo $OUTPUT->footer();

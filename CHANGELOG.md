@@ -16,6 +16,8 @@
 - The toolbar now tells `ajax.php` which SCORM activity (course module) a voiceover request
   belongs to, so coverage can be tracked per activity. No change to playback, pricing or the
   toolbar's appearance.
+- The new report is built with the Moodle Design System plus LMS Labs' premium styling layer
+  (its own `report.css`, loaded only on this page), not plain Moodle admin-table styling.
 
 ### Nothing to do after upgrading
 The new report has no data until segments start being logged going forward; existing voiceover
