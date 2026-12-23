@@ -194,13 +194,21 @@ foreach ($rows as $row) {
     $progress = local_chirpvoice_report_progress((int) $row->cachedwords, (int) $row->totalwords);
 
     // Characters cached, of characters seen -- what credits/cost below are actually billed on,
-    // not the word count above (which is just the completion gauge). Get_string() output and
+    // not the word count above (which is just the completion gauge). totalchars is only known
+    // once at least one segment has actually been sent for synthesis (client-side extraction
+    // only sees the page currently rendered in the SCORM iframe, not the whole package), so a
+    // real "0" here would be indistinguishable from "nobody has played this through yet" --
+    // which reads to an admin as "there's no narration content", even on a course that plainly
+    // has plenty. Mirror the progress bar's own fallback (get_string('reportnotstarted', ...)
+    // above) instead of printing a literal "0 of 0". Get_string() output and
     // number_format()/string-concatenated figures are both already safe for direct HTML
     // insertion -- not re-escaped here, same convention as every other cell on this page.
-    $charcell = get_string('reportcharsofchars', 'local_chirpvoice', (object) [
-        'cached' => number_format((int) $row->cachedchars),
-        'total' => number_format((int) $row->totalchars),
-    ]);
+    $charcell = $row->totalchars > 0
+        ? get_string('reportcharsofchars', 'local_chirpvoice', (object) [
+            'cached' => number_format((int) $row->cachedchars),
+            'total' => number_format((int) $row->totalchars),
+        ])
+        : get_string('reportcharsnotstarted', 'local_chirpvoice');
     $creditscell = number_format($row->creditsused);
     $costcell = '$' . number_format($row->costusd, 2);
 

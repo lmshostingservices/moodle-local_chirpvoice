@@ -118,6 +118,7 @@ $string['privacy:metadata:lmslabs:language'] = 'The language and accent chosen f
 $string['privacy:metadata:lmslabs:speakingrate'] = 'The speaking speed.';
 $string['privacy:metadata:lmslabs:text'] = 'The visible text of the current SCORM lesson page.';
 $string['privacy:metadata:lmslabs:voice'] = 'The voice chosen for the course.';
+$string['reportcharsnotstarted'] = 'Not played through yet';
 $string['reportcharsofchars'] = '{$a->cached} of {$a->total} characters cached';
 $string['reportcolaction'] = 'Action';
 $string['reportcolactivity'] = 'SCORM activity';

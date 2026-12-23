@@ -1,5 +1,16 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.6 (2026122306) — 2026-12-23
+
+### Fixed
+- The coverage report's Characters column showed a literal "0 of 0 characters cached" for any
+  SCORM activity nobody had played through yet — even one with substantial narration text —
+  because the total is only known once a segment has actually been sent for synthesis. This
+  read as "there's no content to narrate" when the real situation was "nobody's played it yet,
+  so we don't know". The column now shows "Not played through yet" in that case, matching the
+  wording the Progress column already used for the same situation. No change to what's counted
+  or billed — this is a display fix only.
+
 ## 1.2.5 (2026122305) — 2026-12-23
 
 ### Fixed
