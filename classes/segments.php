@@ -311,6 +311,67 @@ class segments {
         );
         $completedcmids = array_flip(array_keys($completed));
 
+        // Real historical play data, straight from Moodle's own SCORM tracking -- completely
+        // independent of local_chirpvoice_coverage (the manual "Mark scan complete" table above).
+        // The two answer different questions: this counts every attempt a student has ever
+        // actually made, regardless of narration; the verification badge only ever reflects
+        // whether someone has done one deliberate, complete walkthrough with the voiceover
+        // toolbar open. A site can show hundreds of real plays here and still be "not yet
+        // verified" above -- that is expected, not a bug, and this column exists so an admin can
+        // see both facts at once instead of mistaking the badge for a measure of real usage.
+        $scormids = array_unique(array_map(static function($row): int {
+            return (int) $row->scormid;
+        }, $rows));
+        $playcounts = [];
+        if ($scormids) {
+            // Moodle's SCORM tracking storage changed shape in the 4.3 refactor (MDL-70849):
+            // older sites keep the single wide {scorm_scoes_track} table (userid, scormid,
+            // attempt, timemodified all on one row); 4.3+ normalises into {scorm_attempt}
+            // (userid, scormid, attempt -- no timestamp) joined to {scorm_scoes_value}
+            // (attemptid, timemodified -- no scormid). Confirmed live on a real 4.3+ site
+            // (wcet-online-training.bindt.org, 23 Dec 2026): {scorm_scoes_track} does not
+            // exist there at all -- querying it is a fatal DB error, not an empty result, so
+            // this MUST branch on which table actually exists rather than assume either one.
+            // Wrapped in try/catch regardless: a played-count column is a nice-to-have, and
+            // must never be able to take the whole coverage report down with it.
+            try {
+                [$scormsql, $scormparams] = $DB->get_in_or_equal($scormids, SQL_PARAMS_NAMED);
+                $dbman = $DB->get_manager();
+                if ($dbman->table_exists('scorm_scoes_track')) {
+                    // Legacy schema (pre-4.3): one play = one distinct (user, attempt) pair
+                    // that has left any SCO tracking data at all.
+                    $sessionexpr = $DB->sql_concat('userid', "'-'", 'attempt');
+                    $playcounts = $DB->get_records_sql(
+                        "SELECT scormid,
+                                COUNT(DISTINCT $sessionexpr) AS sessioncount,
+                                MAX(timemodified) AS lastplayed
+                           FROM {scorm_scoes_track}
+                          WHERE scormid $scormsql
+                       GROUP BY scormid",
+                        $scormparams
+                    );
+                } else if ($dbman->table_exists('scorm_attempt') && $dbman->table_exists('scorm_scoes_value')) {
+                    // Current schema (4.3+): same "one play = one distinct (user, attempt)"
+                    // definition, timestamps now live on the normalised value table instead.
+                    $sessionexpr = $DB->sql_concat('sa.userid', "'-'", 'sa.attempt');
+                    $playcounts = $DB->get_records_sql(
+                        "SELECT sa.scormid,
+                                COUNT(DISTINCT $sessionexpr) AS sessioncount,
+                                MAX(ssv.timemodified) AS lastplayed
+                           FROM {scorm_attempt} sa
+                           JOIN {scorm_scoes_value} ssv ON ssv.attemptid = sa.id
+                          WHERE sa.scormid $scormsql
+                       GROUP BY sa.scormid",
+                        $scormparams
+                    );
+                }
+            } catch (\Throwable $e) {
+                // Degrade to "no play data available" rather than take the report down --
+                // this column is informational only, never load-bearing.
+                $playcounts = [];
+            }
+        }
+
         foreach ($rows as $cmid => $row) {
             $row->hascompletion = isset($completedcmids[$cmid]);
             $row->fullycovered = $row->hascompletion
@@ -319,6 +380,10 @@ class segments {
             // Creditsused is already summed in SQL, one ceil-and-floor per cached segment.
             $row->creditsused = (int) $row->creditsused;
             $row->costusd = $row->creditsused * self::PRICE_PER_CREDIT_USD;
+
+            $playinfo = $playcounts[$row->scormid] ?? null;
+            $row->playcount = $playinfo ? (int) $playinfo->sessioncount : 0;
+            $row->lastplayed = $playinfo ? (int) $playinfo->lastplayed : 0;
         }
 
         return $rows;

@@ -17,19 +17,22 @@
 /**
  * AI SCORM Voiceover - site-wide coverage report.
  *
- * Lists every mod_scorm activity on the site with how many words of narration have been
- * requested so far and how many are confirmed covered (paid for and sitting in the central
- * LMS Labs cache, so every future student plays them for free). A green tick means someone
- * has walked the whole activity through once, start to finish, and nothing in it is still
- * waiting on credits. Opening the "Play it through" link takes an admin straight to the real
- * SCORM player so they (or whoever is doing the walkthrough) can do exactly that — this page
- * never drives the player itself, it only reads back what the player's own voiceover toolbar
- * has already reported.
+ * Lists every mod_scorm activity on the site with two kinds of fact, kept strictly separate
+ * because they answer different questions: how much narration content the plugin has noticed
+ * so far (a running tally, never a percentage -- the real total is only known once an activity
+ * has actually been opened end to end, so there is no honest "X of Y" to show), and whether a
+ * teacher has actually completed the one deliberate full walkthrough ("Mark scan complete")
+ * that the central LMS Labs service has confirmed leaves nothing uncached. Only that second
+ * fact ever earns the green tick (Status column) and the matching tick in the Action column --
+ * nothing is inferred from word counts, from Moodle's own activity-completion tracking, or
+ * from the plugin's own local "seen this text before" flag, since none of those prove real
+ * audio was ever produced or billed (confirmed empty against live production data, 23 Dec 2026).
  *
- * Built with the Moodle Design System (Badge, Link, Progress bar, Alert components) plus the
- * LMS Labs premium styling layer, loaded from report.css (not site-wide — this page only).
- * A results table has no MDS component, so it is an LMS Labs pattern (.lx-table) built from
- * MDS tokens, per that design system's own guidance for anything it doesn't cover.
+ * Built with the Moodle Design System (Link, Alert components) plus the LMS Labs premium
+ * styling layer, loaded from report.css (not site-wide — this page only). A results table and
+ * a status/action icon both have no MDS component, so they are LMS Labs patterns (.lx-table,
+ * .lx-status-icon, .lx-verified-tick) built from MDS tokens, per that design system's own
+ * guidance for anything it doesn't cover.
  *
  * @package    local_chirpvoice
  * @copyright  2026 LMS Labs
@@ -48,22 +51,6 @@ admin_externalpage_setup('local_chirpvoice_report');
 $context = context_system::instance();
 
 $PAGE->requires->css('/local/chirpvoice/report.css');
-
-/**
- * Render an MDS Badge: <span class="mds-badge badge mds-badge--{variant}">{label}</span>.
- *
- * @param string $label
- * @param string $variant One of primary, secondary, success, danger, warning, info.
- * @return string
- */
-function local_chirpvoice_report_badge(string $label, string $variant): string {
-    // Label is a get_string() result, already safe for direct HTML insertion (Moodle
-    // convention) -- not re-escaped here, matching how every other page in this plugin uses it.
-    return html_writer::span(
-        $label,
-        "mds-badge badge mds-badge--{$variant}"
-    );
-}
 
 /**
  * Render an MDS Link (never Button, for navigation — see MDS Button rules): opens in a new
@@ -88,43 +75,51 @@ function local_chirpvoice_report_link(moodle_url $url, string $label): string {
 }
 
 /**
- * Render an MDS Progress bar, inline-labelled ("1,234 / 5,000 words"), mapped to one of the
- * component's own visual states (empty / in-progress / completed) from count alone, exactly
- * as the component itself derives it from value vs max.
+ * Render the verified tick shown in the Action column once Status is Fully covered, in place
+ * of the "Play it through" link -- there is nothing left to do, so no link is offered.
  *
- * @param int $cached
- * @param int $total
  * @return string
  */
-function local_chirpvoice_report_progress(int $cached, int $total): string {
-    $max = max($total, 1);
-    $value = min($cached, $max);
-    $fillpercent = $total > 0 ? ($value / $max) * 100 : 0;
-    $status = $fillpercent <= 0 ? 'empty' : ($fillpercent >= 100 ? 'completed' : 'in-progress');
+function local_chirpvoice_report_tick(): string {
+    $icon = html_writer::tag('i', '', ['class' => 'fa fa-check', 'aria-hidden' => 'true']);
+    $label = html_writer::span(get_string('reportverifiedtick', 'local_chirpvoice'), 'sr-only');
+    return html_writer::span($icon . $label, 'lx-verified-tick');
+}
 
-    $count = $total > 0
-        ? get_string('reportwordsofwords', 'local_chirpvoice', (object) [
-            'cached' => number_format($cached),
-            'total' => number_format($total),
-        ])
-        : get_string('reportnotstarted', 'local_chirpvoice');
-
-    $track = html_writer::div('', 'mds-progress-bar-fill progress-bar', [
-        'style' => 'width:' . $fillpercent . '%',
-    ]);
-    $track = html_writer::div($track, 'mds-progress-bar-track progress', [
-        'role' => 'progressbar',
-        'aria-valuenow' => $value,
-        'aria-valuemin' => 0,
-        'aria-valuemax' => $max,
-        'aria-label' => $count,
-    ]);
-    $countspan = html_writer::span(s($count), 'mds-progress-bar-count');
-
-    return html_writer::div(
-        $track . $countspan,
-        "mds-progress-bar mds-progress-bar--label-inline mds-progress-bar--{$status}"
-    );
+/**
+ * Render the Status cell as a single icon -- never a text badge. Three real states, each
+ * tied to one specific, provable fact, never guessed from word counts or Moodle completion:
+ *
+ * - Green tick: a teacher played this through and clicked "Mark scan complete", and the
+ *   central service confirmed every segment has durable audio.
+ * - Amber "in progress": a teacher submitted a scan, but the central service found segments
+ *   still missing audio -- a walkthrough has been started, just not finished successfully.
+ * - Red cross: no scan has ever been submitted at all for this activity's current package
+ *   revision.
+ *
+ * Each icon's exact meaning is given in its hover tooltip, so nothing is left to guesswork --
+ * per Jamie's instruction (23 Dec 2026) that the icon itself stays simple.
+ *
+ * @param string $state One of 'verified', 'incomplete', 'never'.
+ * @param int|null $missingcount Set only when $state is 'incomplete'.
+ * @return string
+ */
+function local_chirpvoice_report_status_icon(string $state, ?int $missingcount): string {
+    if ($state === 'verified') {
+        $icon = html_writer::tag('i', '', ['class' => 'fa fa-check', 'aria-hidden' => 'true']);
+        $label = get_string('reportstatusverifiedlabel', 'local_chirpvoice');
+        $tooltip = get_string('reportstatusverifiedtooltip', 'local_chirpvoice');
+    } else if ($state === 'incomplete') {
+        $icon = html_writer::tag('i', '', ['class' => 'fa fa-circle', 'aria-hidden' => 'true']);
+        $label = get_string('reportstatusincompletelabel', 'local_chirpvoice');
+        $tooltip = get_string('reportstatusincompletetooltip', 'local_chirpvoice', $missingcount);
+    } else {
+        $icon = html_writer::tag('i', '', ['class' => 'fa fa-xmark', 'aria-hidden' => 'true']);
+        $label = get_string('reportstatusnotverifiedlabel', 'local_chirpvoice');
+        $tooltip = get_string('reportstatusneverscannedtooltip', 'local_chirpvoice');
+    }
+    $srlabel = html_writer::span($label, 'sr-only');
+    return html_writer::span($icon . $srlabel, "lx-status-icon lx-status-icon--{$state}", ['title' => s($tooltip)]);
 }
 
 /**
@@ -169,9 +164,11 @@ echo html_writer::start_tag('thead');
 echo html_writer::start_tag('tr');
 // Credits used and cost are intentionally NOT shown on this report -- confidential, per
 // Jamie's instruction (23 Dec 2026). segments::coverage() still computes them internally
-// (used elsewhere), but this page never renders those figures.
+// (used elsewhere), but this page never renders those figures. Real play counts (from
+// Moodle's own SCORM tracking) are also deliberately left off this report -- per Jamie,
+// 23 Dec 2026 -- even though segments::coverage() still returns them.
 $reportcolstrings = [
-    'reportcolcourse', 'reportcolactivity', 'reportcolprogress', 'reportcolchars',
+    'reportcolcourse', 'reportcolactivity', 'reportcolchars', 'reportcolwords',
     'reportcolstatus', 'reportcolaction',
 ];
 foreach ($reportcolstrings as $colstring) {
@@ -191,57 +188,49 @@ foreach ($rows as $row) {
     // re-escape, or entities like an apostrophe in a course/activity name show up doubled.
     $activityname = format_string($row->name);
 
-    $progress = local_chirpvoice_report_progress((int) $row->cachedwords, (int) $row->totalwords);
+    // Characters/words seen so far -- plain running tallies, never a fraction. There is no
+    // reliable "total" to show either against: the plugin only ever sees text once a page has
+    // actually been opened in the SCORM player, so the real activity total is unknowable until
+    // someone has walked the whole thing through. "X of Y" (or a progress bar that fills to
+    // 100%) would imply a completeness check these numbers cannot honestly make.
+    $charscell = number_format((int) $row->totalchars);
+    $wordscell = number_format((int) $row->totalwords);
 
-    // Characters cached, of characters seen -- what credits/cost below are actually billed on,
-    // not the word count above (which is just the completion gauge). totalchars is only known
-    // once at least one segment has actually been sent for synthesis (client-side extraction
-    // only sees the page currently rendered in the SCORM iframe, not the whole package), so a
-    // real "0" here would be indistinguishable from "nobody has played this through yet" --
-    // which reads to an admin as "there's no narration content", even on a course that plainly
-    // has plenty. Mirror the progress bar's own fallback (get_string('reportnotstarted', ...)
-    // above) instead of printing a literal "0 of 0". Get_string() output and
-    // number_format()/string-concatenated figures are both already safe for direct HTML
-    // insertion -- not re-escaped here, same convention as every other cell on this page.
-    $charcell = $row->totalchars > 0
-        ? get_string('reportcharsofchars', 'local_chirpvoice', (object) [
-            'cached' => number_format((int) $row->cachedchars),
-            'total' => number_format((int) $row->totalchars),
-        ])
-        : get_string('reportcharsnotstarted', 'local_chirpvoice');
-
-    // FEAT-CV-COVERAGEVERIFY: "Fully covered" now means the central service has confirmed
-    // every distinct cache key in a COMPLETE activity scan has a readable, persistent audio
-    // object right now -- not just that this plugin has, at some point, locally seen every
-    // segment it happened to notice. The old self-referential check (uncachedsegments === 0)
-    // is kept only as the fallback "in progress" signal below, never as proof of coverage.
+    // FEAT-CV-COVERAGEVERIFY: "Fully covered" means the central service has confirmed every
+    // distinct cache key in a COMPLETE activity scan has a readable, persistent audio object
+    // right now -- a real teacher action ("Mark scan complete"), confirmed by the server. No
+    // other signal on this page (word counts, the plugin's own local "seen this text before"
+    // flag, Moodle's own activity-completion tracking) is ever used to infer this status --
+    // confirmed tonight that none of those prove real audio was ever produced or billed.
     $verified = coverage_verifier::current_for_cmid((int) $row->cmid);
-    if ($verified && $verified->status === coverage_verifier::STATUS_VERIFIED) {
-        $status = local_chirpvoice_report_badge(get_string('reportfullycovered', 'local_chirpvoice'), 'success');
+    $isverified = $verified && $verified->status === coverage_verifier::STATUS_VERIFIED;
+    if ($isverified) {
+        $status = local_chirpvoice_report_status_icon('verified', null);
     } else if ($verified && $verified->status === coverage_verifier::STATUS_INCOMPLETE) {
         $missingcount = $verified->missingkeys ? count(json_decode($verified->missingkeys, true) ?: []) : 0;
-        $status = local_chirpvoice_report_badge(
-            get_string('reportscanincomplete', 'local_chirpvoice', $missingcount),
-            'warning'
-        );
-    } else if (!$row->hascompletion) {
-        $status = local_chirpvoice_report_badge(get_string('reportneedswalkthrough', 'local_chirpvoice'), 'secondary');
+        $status = local_chirpvoice_report_status_icon('incomplete', $missingcount);
     } else {
-        $status = local_chirpvoice_report_badge(get_string('reportnotverified', 'local_chirpvoice'), 'warning');
+        // No scan has ever been submitted for this activity's current package revision -- say
+        // exactly that, and nothing more. Never guessed from word counts or completion state.
+        $status = local_chirpvoice_report_status_icon('never', null);
     }
 
-    $playlink = local_chirpvoice_report_link(
-        new moodle_url('/mod/scorm/view.php', ['id' => $row->cmid]),
-        get_string('reportplaythrough', 'local_chirpvoice')
-    );
+    // Once verified, there is nothing left to do -- show the tick, not another play-through
+    // link.
+    $actioncell = $isverified
+        ? local_chirpvoice_report_tick()
+        : local_chirpvoice_report_link(
+            new moodle_url('/mod/scorm/view.php', ['id' => $row->cmid]),
+            get_string('reportplaythrough', 'local_chirpvoice')
+        );
 
     echo html_writer::start_tag('tr');
     echo html_writer::tag('td', $courselink);
     echo html_writer::tag('td', $activityname);
-    echo html_writer::tag('td', $progress);
-    echo html_writer::tag('td', $charcell);
+    echo html_writer::tag('td', $charscell);
+    echo html_writer::tag('td', $wordscell);
     echo html_writer::tag('td', $status);
-    echo html_writer::tag('td', $playlink);
+    echo html_writer::tag('td', $actioncell);
     echo html_writer::end_tag('tr');
 }
 

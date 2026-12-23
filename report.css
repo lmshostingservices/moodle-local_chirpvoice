@@ -1489,3 +1489,38 @@
     }
 }
 
+/*
+* Status column icon -- deliberately never a text badge (see report.php). Three real states,
+* each with its own MDS feedback colour and a hover tooltip (native title attribute) giving the
+* icon's exact meaning, so nothing here is ever left to guesswork.
+*/
+.lx-status-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--mds-icons-sm);
+    height: var(--mds-icons-sm);
+    font-size: var(--mds-icons-xs);
+    cursor: default;
+}
+.lx-status-icon--verified {
+    color: var(--mds-text-feedback-success);
+}
+.lx-status-icon--incomplete {
+    color: var(--mds-text-feedback-warning);
+}
+.lx-status-icon--never {
+    color: var(--mds-text-feedback-danger);
+}
+
+/* Action column tick, shown in place of the "Play it through" link once Status is verified. */
+.lx-verified-tick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--mds-icons-sm);
+    height: var(--mds-icons-sm);
+    font-size: var(--mds-icons-xs);
+    color: var(--mds-text-feedback-success);
+}
+

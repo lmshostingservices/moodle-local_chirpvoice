@@ -1,5 +1,40 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.10 (2026122312) — 2026-12-23
+
+### Changed — coverage report rebuilt to be honest, not just pretty
+- The site-wide coverage report (`report.php`) showed numbers that could badly mislead an
+  admin. Fixed:
+  - **Characters/words seen** are now two plain running tallies ("2,446" / "371"), never a
+    fraction like "371 of 371" or a progress bar. There is no reliable "real total" to show
+    them against -- the plugin only ever sees text once a page has actually been opened, so a
+    100%-complete-looking bar could previously appear after one person viewed one page out of
+    fifty, with zero real narration ever produced.
+  - **Status** is now a single icon, never a text badge, and reflects exactly one real,
+    provable fact per activity, never word counts, the plugin's own local "seen this text
+    before" flag, or Moodle's own activity-completion tracking:
+    - Green tick -- a teacher played the activity through and clicked "Mark scan complete",
+      and the central service confirmed every segment has durable audio.
+    - Amber circle ("voiceover in progress") -- a scan was submitted but the central service
+      found segments still missing audio.
+    - Red cross -- no scan has ever been submitted for this activity's current package
+      revision.
+    Each icon's exact meaning is given in its hover tooltip.
+  - **Action** shows a green tick (nothing left to do) in place of "Play it through" once
+    Status is verified.
+  - The real per-activity play count is deliberately left off this report, by request.
+    Credits used and cost remain off the report too (confidential; unchanged from 1.2.7).
+- Removed the manual coverage-override feature entirely (`override.php`, the
+  `overrideusernames` setting, the `local/chirpvoice:overridecoverage` capability, and the
+  four now-unused `source`/`overriddenby`/`overridenote`/`overriddenat` columns on
+  `local_chirpvoice_coverage` -- never shipped live, so no migration needed). Decided
+  unnecessary after investigation showed no mystery in coverage numbers, just old
+  per-view billing predating this plugin's caching.
+- Corrected `enabled_desc` and `availsettings_desc`, which wrongly said credits reset
+  "per session" -- caching is permanent and cross-student: a paragraph is billed once, ever,
+  and every identical repeat play by any student on any site after that is free.
+- Added the missing `local/chirpvoice:viewreport` language string (pre-existing gap).
+
 ## 1.2.9 (2026122311) — 2026-12-23
 
 ### Fixed — critical: updating to 1.2.8 stopped the Moodle upgrade

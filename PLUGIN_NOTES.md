@@ -337,3 +337,85 @@ assuming this is the only one.
 Moodle's `change_field_*` calls throw `ddldependencyerror` when any index uses the column, on every
 database. Drop the index first and add it back afterwards. Plugin CI only tests a fresh install, so
 before each release with a `db/upgrade.php` step, install the previous release, then run the upgrade.
+
+## WCET "why doesn't this client show as covered" investigation — resolved, no code bug (23 Dec 2026)
+A long-standing client (WCET, `wcet-online-training.bindt.org`) with thousands of real historical
+SCORM plays never showed as covered. Four independent checks against the live site (orphan-table
+scan, Moodle's standard + legacy event logs, and a direct dump of every row in
+`local_chirpvoice_segments`/`_coverage`/`_course_settings` via Adminer) all confirmed **zero**
+historical plugin activity for the real client content (cmids 14/53/103) — not a caching bug, not
+a tracking gap. The real story, confirmed with Jamie: WCET's historical plays predate this
+plugin entirely (the OLD plugin, pre-1.2.0, charged **every single view** with no caching at all);
+this plugin was added to existing content later; the "insufficient credits" complaint that started
+this whole investigation was a student's first real attempt under the new plugin hitting a low
+credit balance — not broken caching. No code or billing-rate change was needed or made: this
+plugin's real per-segment cache (first play ever charges, every identical repeat by anyone
+forever is free) already lowers WCET's usage at the same markup rate, since the client was
+previously billed per-view. **Caching is never retroactive** — only segments played from a given
+point forward benefit from the cache; nothing before that point can be recovered (same conclusion
+as the historical-backfill dead end documented in FEAT-CV-COVERAGEVERIFY above).
+A manual coverage-override/exemption mechanism (`override.php`, an `overrideusernames` setting, a
+`local/chirpvoice:overridecoverage` capability, four new columns on `local_chirpvoice_coverage`)
+was built mid-investigation for exactly this kind of case, then explicitly abandoned once the real
+cause was understood — removed entirely in 1.2.10 below. **It was never committed to GitHub or
+released**, so its removal needed no upgrade step or live-site migration.
+
+## 1.2.10 (2026122312, 23 Dec 2026) — coverage report rebuilt to be honest; override feature removed
+- **Report redesign.** The old report showed a word/character "cached of total" ratio as a
+  progress bar — Jamie correctly flagged this as actively misleading: `classes/segments.php`'s
+  `coverage()` only ever sums segments the plugin has *locally encountered* (client-side text
+  extraction only sees pages a learner has actually opened), never an activity's true total
+  content — so a freshly-opened 50-page activity where one page was viewed once could render as
+  a 100%-complete green progress bar with zero real narration ever produced. Fixed:
+  - **Characters seen / Words seen** are now two separate, plain running tallies
+    (`number_format()`), never a fraction or percentage — there is no honest "total" to show them
+    against, so never render `371 / 371` or similar.
+  - **Status** is now a single icon (`local_chirpvoice_report_status_icon()`), never a text badge,
+    with exactly three states, each tied to one specific fact persisted in
+    `local_chirpvoice_coverage` via `coverage_verifier::current_for_cmid()` — never inferred from
+    word counts, the plugin's own local "seen this text before" flag, or Moodle's own
+    activity-completion tracking (all three were confirmed this session not to prove real audio
+    was ever produced or billed): green check (`STATUS_VERIFIED` — a teacher played it through and
+    clicked "Mark scan complete"), amber circle "voiceover in progress" (`STATUS_INCOMPLETE` — a
+    scan was submitted but found segments still missing audio), red cross (no coverage row at all
+    — never scanned). Each icon's exact meaning is given in its hover `title` tooltip
+    (`reportstatus*` lang strings) so nothing is left to guesswork.
+  - **Action** shows the same green check (no link — nothing left to do) in place of "Play it
+    through" once Status is verified.
+  - The real per-activity play count (from Moodle's own SCORM tracking, added to
+    `segments::coverage()` as `playcount`/`lastplayed` — branches on `scorm_scoes_track` vs
+    `scorm_attempt`+`scorm_scoes_value` depending on Moodle version, wrapped in try/catch so a
+    tracking-table surprise never takes the report down) is accurate and still computed, but
+    deliberately **not shown on this report** — Jamie's call, to keep the table simple, not a
+    correctness issue. It remains available in `segments::coverage()`'s return for any future use.
+  - `local_chirpvoice_report_badge()` (the old generic MDS-badge renderer) was removed entirely —
+    nothing on this page uses a text badge any more.
+- **Override/exemption feature removed entirely** (never shipped — see investigation note above):
+  `override.php` deleted; `coverage_verifier::override()`/`clear_override()` and the
+  `STATUS_OVERRIDDEN` constant removed; `options::is_override_authorised()` removed; the
+  `overridehdr`/`overrideusernames` admin setting block removed from `settings.php`; the
+  `local/chirpvoice:overridecoverage` capability removed from `db/access.php`; the four
+  `source`/`overriddenby`/`overridenote`/`overriddenat` columns removed from
+  `local_chirpvoice_coverage` in `db/install.xml`; the `db/upgrade.php` step that would have added
+  them (`2026122312` — never reached, since `version.php` was still on `2026122311`) deleted
+  outright rather than reversed, since it never ran on any real site.
+- **Wording fix**: `enabled_desc` and `availsettings_desc` wrongly said credits reset "per
+  session" — the real mechanism (already correctly described in `privacy:metadata:lmslabs`) is
+  permanent and cross-student: a paragraph is billed once, ever, per exact text+voice+speed, and
+  every identical repeat play after that, by any student on any site, is free. Both corrected to
+  match.
+- Added the missing `local/chirpvoice:viewreport` language string (pre-existing gap, unrelated to
+  this release, fixed while touching the same area).
+- Pruned now-dead lang strings: every `override*`/`reportoverridden*` string, the old
+  `reportcolprogress`/`reportcolchars`(repurposed, not removed)/`reportwordsofwords`/
+  `reportcharsofchars`/`reportnotstarted`/`reportcharsnotstarted` progress-bar strings, the old
+  guessy status strings (`reportneednarration`/`reportneedswalkthrough`/`reportnotverified` — one
+  of these names was reused for the new "never scanned" tooltip wording, check current lang file
+  rather than assuming from this note), the Played-column strings (`reportcolplayed`/
+  `reportplayedtimes`/`reportneverplayed`), and two long-orphaned strings (`reportcolcost`/
+  `reportcolcredits`) left over from when the report still showed credits/cost.
+- `report.css`: added `.lx-status-icon` (three colour variants via MDS feedback tokens) and
+  `.lx-verified-tick`, 4-space indented, no `data:` URLs, matching the MDS Premium conventions
+  documented above.
+- No functional/billing change to the plugin's own billing logic. Credits/cost stay off this
+  report (confidential, unchanged since 1.2.8).
