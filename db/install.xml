@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<XMLDB PATH="local/chirpvoice/db" VERSION="20260605" COMMENT="XMLDB file for local_chirpvoice">
+<XMLDB PATH="local/chirpvoice/db" VERSION="20261223" COMMENT="XMLDB file for local_chirpvoice">
   <TABLES>
     <TABLE NAME="local_chirpvoice_course_settings" COMMENT="Per-course language restrictions for AI SCORM Voiceover">
       <FIELDS>
@@ -22,6 +22,7 @@
         <FIELD NAME="courseid" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Moodle course id, for faster site-wide report queries"/>
         <FIELD NAME="seghash" TYPE="char" LENGTH="40" NOTNULL="true" COMMENT="sha1 of voiceId::speakingRate::normalised text - identifies one distinct narration request, the same way the central LMS Labs cache key does"/>
         <FIELD NAME="wordcount" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Words in this segment's text, counted once and never recounted"/>
+        <FIELD NAME="charcount" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="Characters this segment is billed on (text capped at 4500 chars, the same cap the toolbar and ajax.php apply before sending it for synthesis), counted once and never recounted"/>
         <FIELD NAME="cached" TYPE="int" LENGTH="1" NOTNULL="true" DEFAULT="0" COMMENT="1 once the LMS Labs service has confirmed this exact segment is synthesised and cached (free to replay from here on), 0 if only seen but not yet confirmed"/>
         <FIELD NAME="timecreated" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When this segment was first sent for narration"/>
         <FIELD NAME="timemodified" TYPE="int" LENGTH="10" NOTNULL="true" DEFAULT="0" COMMENT="When this segment's cached status was last confirmed"/>

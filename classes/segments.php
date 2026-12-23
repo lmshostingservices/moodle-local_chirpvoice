@@ -31,6 +31,43 @@ namespace local_chirpvoice;
  */
 class segments {
     /**
+     * What Google actually bills per character for Chirp 3 HD: $30 per 1 million characters
+     * (cloud.google.com/text-to-speech/pricing, verified 23 Dec 2026).
+     */
+    const GOOGLE_COST_PER_CHAR_USD = 0.00003;
+
+    /**
+     * The central chirp-tts service's markup over that real Google cost (server/routes.ts,
+     * pricing change 23 Dec 2026) — replaces the old flat 3-credits-per-segment charge,
+     * which billed a one-word heading the same as a 700-word paragraph. Must be kept
+     * identical to routes.ts's own CHIRP_MARKUP_MULTIPLIER, or this report will quote the
+     * wrong credits/cost.
+     */
+    const CHIRP_MARKUP_MULTIPLIER = 3;
+
+    /**
+     * USD per credit, verified against every live Stripe credit bundle (100 credits/$10,
+     * 500/$50, 1000/$100, 5000/$500, 10000/$1,000, 100000/$10,000 — CREDIT_BUNDLES in
+     * lms-labs' server/creditBilling.ts): a flat $0.10 in every bundle, so this is the real
+     * rate, not an estimate.
+     */
+    const PRICE_PER_CREDIT_USD = 0.10;
+
+    /**
+     * Credits the central service charges for synthesising one segment of this many
+     * characters: max(1, ceil(chars x GOOGLE_COST_PER_CHAR_USD x CHIRP_MARKUP_MULTIPLIER
+     * / PRICE_PER_CREDIT_USD)). Must stay identical to server/routes.ts's own creditsToUse
+     * formula for the /api/moodle/chirp-tts route, or this will misquote real bills.
+     *
+     * @param int $chars
+     * @return int
+     */
+    public static function credits_for_chars(int $chars): int {
+        $credits = ceil($chars * self::GOOGLE_COST_PER_CHAR_USD * self::CHIRP_MARKUP_MULTIPLIER / self::PRICE_PER_CREDIT_USD);
+        return (int) max(1, $credits);
+    }
+
+    /**
      * Builds the same cache key the central chirp-tts service uses, so a segment here
      * lines up with the service's own cache entry.
      *
@@ -70,6 +107,19 @@ class segments {
             return 0;
         }
         return count(preg_split('/\s+/u', $normalised));
+    }
+
+    /**
+     * Characters this segment is actually billed on. The toolbar (voiceover.js) and
+     * ajax.php both cap a segment's text at 4500 characters before it is ever sent for
+     * synthesis, so that — not the original paragraph's full length — is what the central
+     * service's per-character charge is calculated on.
+     *
+     * @param string $text
+     * @return int
+     */
+    public static function char_count(string $text): int {
+        return \core_text::strlen(\core_text::substr($text, 0, 4500));
     }
 
     /**
@@ -127,6 +177,7 @@ class segments {
             'courseid' => $courseid,
             'seghash' => $seghash,
             'wordcount' => self::word_count($text),
+            'charcount' => self::char_count($text),
             'cached' => $covered ? 1 : 0,
             'timecreated' => $now,
             'timemodified' => $now,
@@ -139,10 +190,20 @@ class segments {
      * left uncached.
      *
      * @return \stdClass[] Rows keyed by cmid: cmid, courseid, coursefullname, scormid, name,
-     *     totalwords, cachedwords, hascompletion, fullycovered.
+     *     totalwords, cachedwords, totalchars, cachedchars, hascompletion, fullycovered,
+     *     creditsused, costusd.
      */
     public static function coverage(): array {
         global $DB;
+
+        // Credits are charged per segment, each individually ceil()'d and floored at 1 — so
+        // the right total is the SUM of every cached segment's own credits, not one ceiling
+        // applied to the activity's combined character count (the two give different, and
+        // for activities with several short segments, very different, answers). The per-row
+        // expression below mirrors credits_for_chars() exactly; keep the two in sync.
+        $creditmultiplier = self::GOOGLE_COST_PER_CHAR_USD * self::CHIRP_MARKUP_MULTIPLIER / self::PRICE_PER_CREDIT_USD;
+        $ceilexpr = $DB->sql_ceil('seg.charcount * ' . $creditmultiplier);
+        $segmentcredits = "CASE WHEN $ceilexpr < 1 THEN 1 ELSE $ceilexpr END";
 
         $sql = "SELECT cm.id AS cmid,
                        c.id AS courseid,
@@ -151,7 +212,10 @@ class segments {
                        s.name AS name,
                        COALESCE(SUM(seg.wordcount), 0) AS totalwords,
                        COALESCE(SUM(CASE WHEN seg.cached = 1 THEN seg.wordcount ELSE 0 END), 0) AS cachedwords,
-                       COALESCE(SUM(CASE WHEN seg.cached = 0 THEN 1 ELSE 0 END), 0) AS uncachedsegments
+                       COALESCE(SUM(seg.charcount), 0) AS totalchars,
+                       COALESCE(SUM(CASE WHEN seg.cached = 1 THEN seg.charcount ELSE 0 END), 0) AS cachedchars,
+                       COALESCE(SUM(CASE WHEN seg.cached = 0 THEN 1 ELSE 0 END), 0) AS uncachedsegments,
+                       COALESCE(SUM(CASE WHEN seg.cached = 1 THEN $segmentcredits ELSE 0 END), 0) AS creditsused
                   FROM {course_modules} cm
                   JOIN {modules} m ON m.id = cm.module AND m.name = 'scorm'
                   JOIN {scorm} s ON s.id = cm.instance
@@ -181,6 +245,9 @@ class segments {
             $row->fullycovered = $row->hascompletion
                 && (int) $row->totalwords > 0
                 && (int) $row->uncachedsegments === 0;
+            // Creditsused is already summed in SQL, one ceil-and-floor per cached segment.
+            $row->creditsused = (int) $row->creditsused;
+            $row->costusd = $row->creditsused * self::PRICE_PER_CREDIT_USD;
         }
 
         return $rows;

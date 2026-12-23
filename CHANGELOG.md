@@ -1,5 +1,28 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.1 (2026122301) — 2026-12-23
+
+### Changed
+- **Pricing moved from a flat 3-credits-per-paragraph charge to billing by character length**:
+  3x what Google actually charges for Chirp 3 HD synthesis (its real cost is $30 per 1 million
+  characters), with a 1-credit floor so no paragraph is ever free. A short heading now costs far
+  less than a long paragraph did under the old flat rate; the longest possible paragraph (capped
+  at 4,500 characters) now costs 5 credits instead of 3. This is a server-side change to the
+  central chirp-tts service — no plugin update is required for the new rate to take effect, but
+  this version is needed for the coverage report to show the real figures (see below).
+- The coverage report now shows **Characters**, **Credits used** and **Cost** per activity, plus
+  a site-wide total row, computed from each segment's own character count — not a flat multiply,
+  since credits now vary by length. Each cached segment's credits are its own ceil(characters x
+  rate), floored at 1, summed per activity; this is not the same as costing the activity's whole
+  character count at once, and will not match a simpler calculation.
+
+### Database
+- New `charcount` column on `local_chirpvoice_segments` (characters a segment is billed on,
+  capped at 4,500 to match what the toolbar and `ajax.php` actually send for synthesis).
+  Existing rows are backfilled with an estimate (6 characters per word) since exact character
+  counts were not tracked before this version — their reported credits/cost are an estimate
+  until that paragraph is narrated again, which records the exact count.
+
 ## 1.2.0 (2026122300) — 2026-12-23
 
 ### Added

@@ -69,5 +69,29 @@ function xmldb_local_chirpvoice_upgrade($oldversion) {
         upgrade_plugin_savepoint(true, 2026122300, 'local', 'chirpvoice');
     }
 
+    if ($oldversion < 2026122301) {
+        // Version 1.2.1: the central chirp-tts service moved from a flat 3-credits-per-
+        // segment charge to a per-character one (3x Google's real Chirp 3 HD cost), so the
+        // report now needs each segment's actual character count to quote real credits/cost.
+        $dbman = $DB->get_manager();
+
+        $table = new xmldb_table('local_chirpvoice_segments');
+        $field = new xmldb_field('charcount', XMLDB_TYPE_INTEGER, '10', null, XMLDB_NOTNULL, null, '0', 'wordcount');
+
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+
+            // Backfill existing rows with an estimate (6 characters per word, including the
+            // space) -- exact character counts were not tracked before this version, so
+            // pre-upgrade cached segments show an estimated credits/cost figure until that
+            // paragraph is narrated again (which recomputes the real count exactly).
+            $DB->execute(
+                "UPDATE {local_chirpvoice_segments} SET charcount = wordcount * 6 WHERE wordcount > 0"
+            );
+        }
+
+        upgrade_plugin_savepoint(true, 2026122301, 'local', 'chirpvoice');
+    }
+
     return true;
 }

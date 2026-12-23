@@ -120,14 +120,36 @@ activities were fully paid-for/cached, so a client could hit the "pay again" wal
   `get_master_plugin_registry()` in `block_aiplugin_nav.php` — not yet done (separate repo/release
   from this plugin; see that repo's own notes once this ships).
 
-## Outstanding before release
-- **AMD build not regenerated.** `amd/src/voiceover.js` was edited (added `cmid` to both TTS
-  request bodies so `ajax.php` can attribute a segment to a SCORM activity); `amd/build/
-  voiceover.min.js` + `.map` are now stale. No Moodle core / Grunt toolchain was available in the
-  environment that made this change — rebuild via the normal release pipeline (Moodle core's
-  `grunt amd` or equivalent) before shipping, and verify the built file's CRC actually changed.
-- `classes/hook/before_footer_html_generation.php` now also passes `cmId` in the JS config
-  (`$PAGE->cm->id`) so the toolbar can send it.
+## Pricing model (1.2.1, 23 Dec 2026)
+Credits are charged **per character**, not a flat rate per paragraph. This lives in the central
+service (`lms-labs` repo, `server/routes.ts`, the `/api/moodle/chirp-tts` handler), not in this
+plugin — the plugin only *reports* what was charged, via `classes/segments.php`.
+
+- Formula (must stay identical in both places — `server/routes.ts`'s `creditsToUse` and this
+  plugin's `segments::credits_for_chars()` / the equivalent SQL in `segments::coverage()`):
+  `credits = max(1, ceil(characters x 0.00003 x 3 / 0.10))` — Google's real Chirp 3 HD cost
+  ($0.00003/char) x a 3x markup, divided by $0.10/credit (the flat rate across every Stripe
+  credit bundle — `lms-labs`'s `server/creditBilling.ts`), floored at 1 credit so no paragraph
+  is ever free.
+- Characters are counted on the **truncated** text (capped at 4,500 chars — both the toolbar
+  JS and `ajax.php` truncate before sending), not the original paragraph, because that's what's
+  actually billed. `segments::char_count()` applies the same cap.
+- Replaces the old flat 3-credits-per-segment rate (every version before 1.2.1). That rate
+  billed a one-word heading the same as a 700-word paragraph; the new one doesn't.
+- **Known gap, not fixed here**: `segments::cache_key()` hashes the *untruncated* text, while
+  the central service's own cache key is built from the truncated (<=4,500 char) text it
+  actually receives. For a segment longer than 4,500 characters, if content past that point
+  changes, this plugin's local hash changes even though the real remote cache entry (based on
+  the first 4,500 chars) is unchanged — meaning a segment could show as "not yet covered" in
+  the report after a harmless edit far past the truncation point. Rare in practice (SCORM
+  paragraphs are almost never that long) but worth fixing properly if it ever surfaces.
+- Per-activity totals sum each cached segment's own `ceil()`+floor credits — this is **not**
+  the same number as ceiling the activity's combined character count once. Several short
+  segments each pay their own 1-credit floor; don't "simplify" the SQL to a single ceiling over
+  the sum, it will under-report.
+- Existing (pre-1.2.1) segments have no real character count on file — `db/upgrade.php`
+  backfills `charcount = wordcount x 6` as an estimate. Their credits/cost in the report are
+  therefore approximate until that paragraph is narrated again.
 
 ## Key files
 - `ajax.php` — AJAX proxy to the central TTS service; the only place credits are spent.

@@ -165,7 +165,10 @@ echo html_writer::start_tag('table', ['class' => 'lx-table']);
 
 echo html_writer::start_tag('thead');
 echo html_writer::start_tag('tr');
-$reportcolstrings = ['reportcolcourse', 'reportcolactivity', 'reportcolprogress', 'reportcolstatus', 'reportcolaction'];
+$reportcolstrings = [
+    'reportcolcourse', 'reportcolactivity', 'reportcolprogress', 'reportcolchars',
+    'reportcolcredits', 'reportcolcost', 'reportcolstatus', 'reportcolaction',
+];
 foreach ($reportcolstrings as $colstring) {
     echo html_writer::tag('th', get_string($colstring, 'local_chirpvoice'));
 }
@@ -173,7 +176,11 @@ echo html_writer::end_tag('tr');
 echo html_writer::end_tag('thead');
 
 echo html_writer::start_tag('tbody');
+$totalcredits = 0;
+$totalcost = 0.0;
 foreach ($rows as $row) {
+    $totalcredits += $row->creditsused;
+    $totalcost += $row->costusd;
     $courselink = local_chirpvoice_report_link(
         new moodle_url('/course/view.php', ['id' => $row->courseid]),
         format_string($row->coursefullname)
@@ -184,6 +191,17 @@ foreach ($rows as $row) {
     $activityname = format_string($row->name);
 
     $progress = local_chirpvoice_report_progress((int) $row->cachedwords, (int) $row->totalwords);
+
+    // Characters cached, of characters seen -- what credits/cost below are actually billed on,
+    // not the word count above (which is just the completion gauge). Get_string() output and
+    // number_format()/string-concatenated figures are both already safe for direct HTML
+    // insertion -- not re-escaped here, same convention as every other cell on this page.
+    $charcell = get_string('reportcharsofchars', 'local_chirpvoice', (object) [
+        'cached' => number_format((int) $row->cachedchars),
+        'total' => number_format((int) $row->totalchars),
+    ]);
+    $creditscell = number_format($row->creditsused);
+    $costcell = '$' . number_format($row->costusd, 2);
 
     if ($row->fullycovered) {
         $status = local_chirpvoice_report_badge(get_string('reportfullycovered', 'local_chirpvoice'), 'success');
@@ -202,10 +220,22 @@ foreach ($rows as $row) {
     echo html_writer::tag('td', $courselink);
     echo html_writer::tag('td', $activityname);
     echo html_writer::tag('td', $progress);
+    echo html_writer::tag('td', $charcell);
+    echo html_writer::tag('td', $creditscell);
+    echo html_writer::tag('td', $costcell);
     echo html_writer::tag('td', $status);
     echo html_writer::tag('td', $playlink);
     echo html_writer::end_tag('tr');
 }
+
+echo html_writer::start_tag('tr', ['class' => 'lx-table-totalrow']);
+echo html_writer::tag('td', get_string('reporttotalrow', 'local_chirpvoice'), ['colspan' => 3]);
+echo html_writer::tag('td', '');
+echo html_writer::tag('td', number_format($totalcredits));
+echo html_writer::tag('td', '$' . number_format($totalcost, 2));
+echo html_writer::tag('td', '', ['colspan' => 2]);
+echo html_writer::end_tag('tr');
+
 echo html_writer::end_tag('tbody');
 
 echo html_writer::end_tag('table');
