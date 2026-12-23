@@ -1,5 +1,12 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.4 (2026122304) — 2026-12-23
+
+### Changed
+- Removed the exact pricing-margin figures (Google's real per-character rate and our markup
+  multiplier) from the admin-visible report description — confidential, not something this
+  page should disclose. The report still explains that credits are billed by length.
+
 ## 1.2.3 (2026122303) — 2026-12-23
 
 ### Fixed
