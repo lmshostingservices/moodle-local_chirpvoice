@@ -151,6 +151,19 @@ plugin — the plugin only *reports* what was charged, via `classes/segments.php
   backfills `charcount = wordcount x 6` as an estimate. Their credits/cost in the report are
   therefore approximate until that paragraph is narrated again.
 
+## Release-desk gotcha (1.2.1 -> 1.2.2, 23 Dec 2026)
+1.2.1 was rejected by the LMS Labs release desk / Moodle plugins-directory checks for two
+things unrelated to the pricing change itself — both pre-existing gaps that a routine release
+finally caught:
+- **`thirdpartylibs.xml` is required even when the plugin vendors nothing.** It must exist and
+  declare an empty `<libraries>` list; its absence alone fails the check.
+- **`report.php` needs a literal `require_login()` call.** `admin_externalpage_setup()` already
+  enforces login and the right admin capability internally, so this is a static-scanner
+  requirement, not a real access-control gap — but the checker greps for the literal call, so
+  add it anyway (harmless, idempotent) ahead of `admin_externalpage_setup()`.
+Check both on any brand-new admin-facing PHP file in this plugin before release, not just at
+the next version bump.
+
 ## Key files
 - `ajax.php` — AJAX proxy to the central TTS service; the only place credits are spent.
 - `amd/src/voiceover.js` — toolbar UI/logic (DOM text extraction, play/pause, prefetch).

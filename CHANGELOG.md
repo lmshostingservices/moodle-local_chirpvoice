@@ -1,5 +1,17 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.2 (2026122302) — 2026-12-23
+
+### Fixed
+- Added the required `thirdpartylibs.xml` (declaring no vendored third-party libraries — all
+  narration is synthesised by the external LMS Labs chirp-tts service, reached only over HTTP).
+- Added an explicit `require_login()` call at the top of `report.php`, ahead of
+  `admin_externalpage_setup()`. `admin_externalpage_setup()` already enforces login and the
+  right admin capability on its own, so behaviour is unchanged — this satisfies the Moodle
+  plugins directory's automated check, which looks for the literal call.
+- No functional or pricing change versus 1.2.1 — this release exists only to pass the Moodle
+  Marketplace / plugin-release checks that 1.2.1 was rejected on.
+
 ## 1.2.1 (2026122301) — 2026-12-23
 
 ### Changed

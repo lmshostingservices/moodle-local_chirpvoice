@@ -1,0 +1,9 @@
+<?xml version="1.0"?>
+<!--
+This file documents third-party libraries shipped inside this plugin, as required by the
+Moodle plugins directory. local_chirpvoice ships no third-party library code of its own —
+all narration synthesis happens on the external LMS Labs chirp-tts service, reached only
+over HTTP from ajax.php. Nothing is vendored into this plugin's source tree.
+-->
+<libraries>
+</libraries>

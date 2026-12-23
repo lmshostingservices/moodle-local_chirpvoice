@@ -41,6 +41,7 @@ require_once($CFG->libdir . '/adminlib.php');
 
 use local_chirpvoice\segments;
 
+require_login();
 admin_externalpage_setup('local_chirpvoice_report');
 
 $context = context_system::instance();
