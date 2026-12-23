@@ -97,7 +97,7 @@ class history_importer {
             return null;
         }
 
-        // voiceId is stored combined, e.g. "en-AU-Chirp3-HD-Aoede" -- language is the part
+        // The voiceId is stored combined, e.g. "en-AU-Chirp3-HD-Aoede" -- language is the part
         // before "-Chirp3-HD-", same convention used throughout this plugin (ajax.php,
         // coverage_verifier.php).
         $language = strpos($row->voiceid, '-Chirp3-HD-') !== false
@@ -111,8 +111,8 @@ class history_importer {
             'cacheKey' => $row->cachekey,
             'playCount' => (int) $row->playcount,
             'creditsCharged' => (float) $row->creditscharged,
-            // audioStatus: "present" only once a confirmed successful response has been seen
-            // for this segment (cached=1) -- "unknown" otherwise, never a guessed "missing".
+            // The audioStatus is "present" only once a confirmed successful response has been
+            // seen for this segment (cached=1) -- "unknown" otherwise, never a guessed "missing".
             // The server's own import logic treats this as a starting signal it still verifies
             // independently (a report row alone never mints a free entitlement), so there is
             // no risk in reporting "present" from this plugin's own last-confirmed status.
