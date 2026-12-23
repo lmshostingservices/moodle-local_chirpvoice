@@ -388,8 +388,10 @@
     align-items: center;
     /* Holds its own intrinsic height regardless of taller flex siblings —
         without this, a parent flex container's default align-items: stretch
-        would stretch the badge to match the tallest sibling in the row. */
-    align-self: flex-start;
+        would stretch the badge to match the tallest sibling in the row.
+        align-self: center (not flex-start) so it doesn't also override the
+        row's own align-items: center and sit above the vertical midline. */
+    align-self: center;
     gap: 0;
     padding: var(--mds-spacing-xxs) var(--mds-spacing-xs);
     border-radius: var(--mds-border-radius-sm);
@@ -397,7 +399,7 @@
     font-family: var(--mds-font-family-base);
     font-weight: var(--mds-font-weight-medium);
     font-size: var(--mds-font-size-paragraph-small);
-    line-height: var(--mds-line-height-paragraph-xs);
+    line-height: var(--mds-line-height-paragraph-small);
     letter-spacing: var(--mds-letter-spacing-default);
     white-space: nowrap;
     vertical-align: baseline;
@@ -515,7 +517,7 @@
     font-family: var(--mds-font-family-base);
     font-weight: var(--mds-font-weight-regular);
     font-size: var(--mds-font-size-paragraph-default);
-    line-height: var(--mds-line-height-paragraph-xs);
+    line-height: var(--mds-line-height-paragraph-default);
     letter-spacing: var(--mds-letter-spacing-default);
 
     /* Keep icon/text spacing consistent with icon variants from the design matrix. */
@@ -813,7 +815,7 @@
     font-family: var(--mds-font-family-base);
     font-weight: var(--mds-font-weight-regular);
     font-size: var(--mds-font-size-paragraph-default);
-    line-height: var(--mds-line-height-paragraph-xs);
+    line-height: var(--mds-line-height-paragraph-default);
     letter-spacing: var(--mds-letter-spacing-default);
     text-decoration: none;
 

@@ -1,5 +1,15 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.3 (2026122303) — 2026-12-23
+
+### Fixed
+- Report page line spacing: the Link ("Play it through"), Badge (status) and Button components
+  in `report.css` all paired 16px/14px type with a 12px line-height (the `-xs` token meant for
+  dense static text), which clipped descenders and rendered the text cramped. Switched each to
+  the line-height matching its own font size. Also fixed the status Badge's `align-self:
+  flex-start`, which stopped it stretching but also knocked it off the row's vertical centre —
+  changed to `align-self: center`.
+
 ## 1.2.2 (2026122302) — 2026-12-23
 
 ### Fixed
