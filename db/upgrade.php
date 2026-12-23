@@ -29,6 +29,8 @@
  * @return bool
  */
 function xmldb_local_chirpvoice_upgrade($oldversion) {
+    global $DB;
+
     if ($oldversion < 2026112403) {
         // Version 1.1.44: no database schema changes; capability context updated in db/access.php.
         upgrade_plugin_savepoint(true, 2026112403, 'local', 'chirpvoice');

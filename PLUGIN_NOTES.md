@@ -82,6 +82,15 @@ activities were fully paid-for/cached, so a client could hit the "pay again" wal
     functions in `report.php` (badge/link/alert) deliberately do NOT call `s()` on their label/
     message params, to avoid double-escaping entities (an early draft got this wrong — caught
     before release, not after).
+- **`db/upgrade.php` needs `global $DB;`** — `xmldb_local_chirpvoice_upgrade()` called
+  `$DB->get_manager()` with no `global $DB;` declaration, so `$DB` was null inside the function
+  and every upgrade past 1.2.0 fatal-errored ("Call to a member function get_manager() on null")
+  the moment Moodle tried to run it. This shipped in the original 1.2.0 commit and was only
+  caught by actually running the upgrade on `moodle.cbplugins.com`, not by `php -l` or review —
+  neither catches a missing `global` declaration, since the code is syntactically valid either
+  way. Fixed by adding `global $DB;` as the function's first line. Lesson: any new
+  `db/upgrade.php` step that touches `$DB` must be exercised on a real site before release, not
+  just lint-checked.
 - Quick Links (`block_aiplugin_nav`): `local_chirpvoice` is already registered there (settings,
   plugin-manager card, docs link). To surface this report in its Reports dropdown too, add
   `'report_url' => '/local/chirpvoice/report.php',` to the `local_chirpvoice` entry in
