@@ -319,7 +319,7 @@ class segments {
         // toolbar open. A site can show hundreds of real plays here and still be "not yet
         // verified" above -- that is expected, not a bug, and this column exists so an admin can
         // see both facts at once instead of mistaking the badge for a measure of real usage.
-        $scormids = array_unique(array_map(static function($row): int {
+        $scormids = array_unique(array_map(static function ($row): int {
             return (int) $row->scormid;
         }, $rows));
         $playcounts = [];
