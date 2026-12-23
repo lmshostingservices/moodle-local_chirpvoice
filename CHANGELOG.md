@@ -1,5 +1,14 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.9 (2026122311) — 2026-12-23
+
+### Fixed — critical: updating to 1.2.8 stopped the Moodle upgrade
+- On any site that already had this plugin, updating to 1.2.8 stopped the whole Moodle upgrade
+  with "column packagerevision cannot be modified. Dependency found with index". The upgrade now
+  takes that index off, corrects the columns, and puts the index back.
+- A site stuck on this error only needs 1.2.9 put in place and the upgrade run again. Nothing is
+  lost. New installs of 1.2.8 were not affected.
+
 ## 1.2.8 (2026122310) — 2026-12-23
 
 ### Fixed — critical: upgrade could fail entirely on PostgreSQL

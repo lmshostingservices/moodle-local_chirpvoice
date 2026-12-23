@@ -10,9 +10,9 @@ base64 MP3.
 ## Billing model (the part that causes support tickets)
 - Charge is **per distinct segment** (voice + language + speaking rate + exact text), not per
   play. First-ever synthesis of a segment costs 1-5 credits depending on its character length
-  (since v1.2.0: 3x Google's real per-character Chirp 3 HD rate, floored at 1 credit — see
-  `segments::credits_for_chars()`; the exact Google rate and multiplier are confidential, never
-  put them in any client/admin-visible string, see the 1.2.4 fix below). Every later play of that
+  (floored at 1 credit — see `segments::credits_for_chars()`). This repository and the ZIP are
+  public, so never write our supplier cost or how the rate is worked out in code, comments,
+  notes, the changelog or commit messages. Every later play of that
   same segment, by any student, on any later date, is free — the central service caches the audio.
 - Credits are drawn from a **site-wide shared pool** (one LMS Labs Site ID / API key per Moodle
   site), shared across *every* AI feature on the site (this plugin, AI Slideshow, AI quiz tools,
@@ -332,3 +332,8 @@ completion-gated green tick.
 Wilkinson Coutts (Articulate Rise 360 SCORM training content) — source of the Dec 2026 complaint
 that prompted the coverage report. Check Quick Links' installed-site list for others before
 assuming this is the only one.
+
+## Upgrade steps that change a column (1.2.9, 23 Dec 2026)
+Moodle's `change_field_*` calls throw `ddldependencyerror` when any index uses the column, on every
+database. Drop the index first and add it back afterwards. Plugin CI only tests a fresh install, so
+before each release with a `db/upgrade.php` step, install the previous release, then run the upgrade.

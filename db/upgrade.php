@@ -255,6 +255,17 @@ function xmldb_local_chirpvoice_upgrade($oldversion) {
 
         $coveragetable = new xmldb_table('local_chirpvoice_coverage');
         if ($dbman->table_exists($coveragetable)) {
+            // Moodle refuses to alter a column that an index uses, so the unique index comes off first
+            // and goes back on once the columns are right. Without this the whole site upgrade stopped here.
+            $scopeindex = new xmldb_index(
+                'cmid_scope',
+                XMLDB_INDEX_UNIQUE,
+                ['cmid', 'packagerevision', 'voiceid', 'speakingrate']
+            );
+            if ($dbman->index_exists($coveragetable, $scopeindex)) {
+                $dbman->drop_index($coveragetable, $scopeindex);
+            }
+
             $coveragerevisionfield = new xmldb_field('packagerevision', XMLDB_TYPE_CHAR, '32', null, XMLDB_NOTNULL, null, null);
             if ($dbman->field_exists($coveragetable, $coveragerevisionfield)) {
                 $dbman->change_field_precision($coveragetable, $coveragerevisionfield);
@@ -264,6 +275,10 @@ function xmldb_local_chirpvoice_upgrade($oldversion) {
             $coveragevoiceidfield = new xmldb_field('voiceid', XMLDB_TYPE_CHAR, '100', null, XMLDB_NOTNULL, null, null);
             if ($dbman->field_exists($coveragetable, $coveragevoiceidfield)) {
                 $dbman->change_field_default($coveragetable, $coveragevoiceidfield);
+            }
+
+            if (!$dbman->index_exists($coveragetable, $scopeindex)) {
+                $dbman->add_index($coveragetable, $scopeindex);
             }
         }
 
