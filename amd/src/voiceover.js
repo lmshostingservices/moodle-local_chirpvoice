@@ -142,9 +142,19 @@ define([], function() {
 
     // ── Bootstrap ──────────────────────────────────────────────────────────────
     /**
-     *
+     * BUGFIX (24 Dec 2026): format_aicourse's own player frame can load this same
+     * activity page a second time (its in-page player iframe, alongside a direct
+     * view of mod/scorm/view.php), and each load runs this module's footer JS
+     * independently. buildToolbar() had no guard, so a second init() call created
+     * a second #chirp-toolbar in that document — visible as two stacked play bars,
+     * one correctly repositioned by the host page and one left at its default
+     * fixed position underneath. init() must be idempotent regardless of why it
+     * fires twice; never create a second toolbar if one already exists.
      */
     function setup() {
+        if (document.getElementById('chirp-toolbar')) {
+            return;
+        }
         buildToolbar();
         watchForIframe();
     }

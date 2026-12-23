@@ -1,5 +1,17 @@
 # Changelog — AI SCORM Voiceover (local_chirpvoice)
 
+## 1.2.13 (2026122414) — 2026-12-24
+
+### Fixed — duplicate voiceover toolbar on pages that load the activity twice
+- `amd/src/voiceover.js`'s `setup()` had no guard against running more than once per document.
+  A host page that loads the same activity view twice (e.g. a course format's own in-page player
+  frame alongside a direct view of the activity) ran this module's footer JS twice, and
+  `buildToolbar()` created a second `#chirp-toolbar` element with no check for an existing one --
+  visible as two stacked play bars, one correctly positioned by the host page's layout and a
+  second left at the toolbar's own default fixed position underneath it.
+- Fixed: `setup()` now returns immediately if `#chirp-toolbar` already exists in the document, so
+  `init()` is safe to call more than once. No visible behaviour change when it only ever runs once.
+
 ## 1.2.12 (2026122413) — 2026-12-24
 
 ### Fixed
