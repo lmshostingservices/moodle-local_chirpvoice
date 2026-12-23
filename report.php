@@ -235,8 +235,10 @@ foreach ($rows as $row) {
 }
 
 echo html_writer::start_tag('tr', ['class' => 'lx-table-totalrow']);
-echo html_writer::tag('td', get_string('reporttotalrow', 'local_chirpvoice'), ['colspan' => 3]);
-echo html_writer::tag('td', '', ['colspan' => 3]);
+echo html_writer::tag('td', get_string('reporttotalrow', 'local_chirpvoice'), ['colspan' => 2]);
+echo html_writer::tag('td', number_format(array_sum(array_column($rows, 'totalchars'))));
+echo html_writer::tag('td', number_format(array_sum(array_column($rows, 'totalwords'))));
+echo html_writer::tag('td', '', ['colspan' => 2]);
 echo html_writer::end_tag('tr');
 
 echo html_writer::end_tag('tbody');

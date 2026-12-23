@@ -2,9 +2,13 @@
 
 ## 1.2.12 (2026122413) — 2026-12-24
 
+### Fixed
+- Coverage report: the "Site-wide total" row was empty. It now adds up the characters and words seen.
+- Coverage report: the status icons now look green, amber and red. They were so dark that they read
+  as black.
+
 ### Changed
-- Tidied the developer notes and code comments that ship with the plugin. Nothing changes in how
-  the plugin works.
+- Tidied the developer notes and code comments that ship with the plugin.
 
 ## 1.2.11 (2026122412) — 2026-12-24
 

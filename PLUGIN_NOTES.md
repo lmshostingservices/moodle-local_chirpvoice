@@ -431,4 +431,5 @@ A manual override for this case was built and dropped before release, so it need
   charge rather than a balance.
 
 ## 1.2.12 (2026122413, 24 Dec 2026)
-Notes and comments only. No change to how the plugin works.
+Coverage report: the total row now sums characters and words, and the status icons use the 600 colour
+steps because the 800 text tokens read as black. Developer notes and comments tidied.

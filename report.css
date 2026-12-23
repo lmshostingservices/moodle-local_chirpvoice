@@ -1504,13 +1504,13 @@
     cursor: default;
 }
 .lx-status-icon--verified {
-    color: var(--mds-text-feedback-success);
+    color: var(--mds-color-green-600);
 }
 .lx-status-icon--incomplete {
-    color: var(--mds-text-feedback-warning);
+    color: var(--mds-color-yellow-600);
 }
 .lx-status-icon--never {
-    color: var(--mds-text-feedback-danger);
+    color: var(--mds-color-red-600);
 }
 
 /* Action column tick, shown in place of the "Play it through" link once Status is verified. */
@@ -1521,6 +1521,6 @@
     width: var(--mds-icons-sm);
     height: var(--mds-icons-sm);
     font-size: var(--mds-icons-xs);
-    color: var(--mds-text-feedback-success);
+    color: var(--mds-color-green-600);
 }
 
