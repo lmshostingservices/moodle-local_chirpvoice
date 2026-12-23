@@ -157,9 +157,7 @@ $cachekey = clean_param($data['cacheKey'] ?? '', PARAM_ALPHANUMEXT);
 // per-call charge (small int, e.g. 1), while 'credits' is the CLIENT'S TOTAL REMAINING
 // ACCOUNT BALANCE after the charge (server/routes.ts: `credits: remainingCredits`). Reading
 // 'credits' here summed successive balance readings into creditscharged instead of actual
-// charges, inflating it by orders of magnitude (confirmed live: every segment in one scan
-// burst recorded the same ~11972 "credits" -- the account's balance at the time, not a
-// per-segment cost). Verified against the server's res.json() shape in both the cache-hit
+// charges, inflating it by orders of magnitude. Verified against the server's res.json() shape in both the cache-hit
 // and fresh-synthesis branches of the chirp-tts route before this fix.
 $credits = (int) clean_param($data['creditsUsed'] ?? 0, PARAM_INT);
 segments::record($cmid, $courseid, $voiceid, $text, $speakingrate, $covered, $cachekey, $packagerevision, $credits);

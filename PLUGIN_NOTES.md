@@ -12,19 +12,19 @@ base64 MP3.
   play. First-ever synthesis of a segment costs 1-5 credits depending on its character length
   (floored at 1 credit — see `segments::credits_for_chars()`). This repository and the ZIP are
   public, so never write our supplier cost or how the rate is worked out in code, comments,
-  notes, the changelog or commit messages. Every later play of that
+  notes, the changelog or commit messages. The same goes for client names, client site addresses
+  and anything read from a client's site. Every later play of that
   same segment, by any student, on any later date, is free — the central service caches the audio.
 - Credits are drawn from a **site-wide shared pool** (one LMS Labs Site ID / API key per Moodle
   site), shared across *every* AI feature on the site (this plugin, AI Slideshow, AI quiz tools,
   etc.) — not a per-course or per-plugin budget. A site can run low on credits from unrelated
   features and a delegate can be unpredictably "first" to hit an uncached segment when that
-  happens — this produced the Dec 2026 Wilkinson Coutts complaint (a delegate hit "additional
-  credits required" mid-course despite the client having paid in full).
+  happens, and sees "additional credits required" mid-course.
 - The service response's `cached` field does **not** mean "is this segment covered" — see
   Coverage report below, this is the one thing to get right every time.
 
 ## Coverage report (v1.2.0, Dec 2026)
-Added because of the above complaint: there was no way to know ahead of time which SCORM
+Added because there was no way to know ahead of time which SCORM
 activities were fully paid-for/cached, so a client could hit the "pay again" wall unpredictably.
 
 - **`classes/segments.php`** — ledger of every distinct segment ever sent for narration, per SCORM
@@ -167,7 +167,7 @@ Check both on any brand-new admin-facing PHP file in this plugin before release,
 the next version bump.
 
 ## FEAT-CV-COVERAGEVERIFY (1.2.7, 23 Dec 2026) — real charge-once verification
-Root cause this fixes: the WCET/BINDT "credits keep getting chewed up" complaint traced back to
+Root cause this fixes: repeated charges traced back to
 the coverage report's "Fully covered" badge being self-referential — it only checked that this
 plugin had, at some point, locally recorded every segment it noticed (`uncachedsegments === 0`
 plus Moodle's own unrelated SCORM completion flag), never that the audio actually still existed
@@ -339,37 +339,15 @@ voiceover through once as a different "first" user/session, confirm segments app
 `local_chirpvoice_segments`, then open the report and confirm words-cached count and the
 completion-gated green tick.
 
-## Clients using this plugin
-Wilkinson Coutts (Articulate Rise 360 SCORM training content) — source of the Dec 2026 complaint
-that prompted the coverage report. Check Quick Links' installed-site list for others before
-assuming this is the only one.
-
 ## Upgrade steps that change a column (1.2.9, 23 Dec 2026)
 Moodle's `change_field_*` calls throw `ddldependencyerror` when any index uses the column, on every
 database. Drop the index first and add it back afterwards. Plugin CI only tests a fresh install, so
 before each release with a `db/upgrade.php` step, install the previous release, then run the upgrade.
 
-## WCET "why doesn't this client show as covered" investigation — resolved, no code bug (23 Dec 2026)
-A long-standing client (WCET, `wcet-online-training.bindt.org`) with thousands of real historical
-SCORM plays never showed as covered. Four independent checks against the live site (orphan-table
-scan, Moodle's standard + legacy event logs, and a direct dump of every row in
-`local_chirpvoice_segments`/`_coverage`/`_course_settings` via Adminer) all confirmed **zero**
-historical plugin activity for the real client content (cmids 14/53/103) — not a caching bug, not
-a tracking gap. The real story, confirmed with Jamie: WCET's historical plays predate this
-plugin entirely (the OLD plugin, pre-1.2.0, charged **every single view** with no caching at all);
-this plugin was added to existing content later; the "insufficient credits" complaint that started
-this whole investigation was a student's first real attempt under the new plugin hitting a low
-credit balance — not broken caching. No code or billing-rate change was needed or made: this
-plugin's real per-segment cache (first play ever charges, every identical repeat by anyone
-forever is free) already lowers WCET's usage at the same markup rate, since the client was
-previously billed per-view. **Caching is never retroactive** — only segments played from a given
-point forward benefit from the cache; nothing before that point can be recovered (same conclusion
-as the historical-backfill dead end documented in FEAT-CV-COVERAGEVERIFY above).
-A manual coverage-override/exemption mechanism (`override.php`, an `overrideusernames` setting, a
-`local/chirpvoice:overridecoverage` capability, four new columns on `local_chirpvoice_coverage`)
-was built mid-investigation for exactly this kind of case, then explicitly abandoned once the real
-cause was understood — removed entirely in 1.2.10 below. **It was never committed to GitHub or
-released**, so its removal needed no upgrade step or live-site migration.
+## Why an activity with many past plays can show as never scanned (23 Dec 2026)
+Plays from before this plugin was added, or from before 1.2.0, left no segment rows, so the report has
+nothing to show for them. Caching is **never retroactive**: only segments played from now on count.
+A manual override for this case was built and dropped before release, so it needs no upgrade step.
 
 ## 1.2.10 (2026122312, 23 Dec 2026) — coverage report rebuilt to be honest; override feature removed
 - **Report redesign.** The old report showed a word/character "cached of total" ratio as a
@@ -401,7 +379,7 @@ released**, so its removal needed no upgrade step or live-site migration.
     correctness issue. It remains available in `segments::coverage()`'s return for any future use.
   - `local_chirpvoice_report_badge()` (the old generic MDS-badge renderer) was removed entirely —
     nothing on this page uses a text badge any more.
-- **Override/exemption feature removed entirely** (never shipped — see investigation note above):
+- **Override/exemption feature removed entirely** (never shipped, see the note above):
   `override.php` deleted; `coverage_verifier::override()`/`clear_override()` and the
   `STATUS_OVERRIDDEN` constant removed; `options::is_override_authorised()` removed; the
   `overridehdr`/`overrideusernames` admin setting block removed from `settings.php`; the
@@ -432,38 +410,11 @@ released**, so its removal needed no upgrade step or live-site migration.
   report (confidential, unchanged since 1.2.8).
 
 ## 1.2.11 (2026122412, 24 Dec 2026) — creditscharged was recording account balance, not charges
-- **Found while triple-checking live data**: Jamie ran the SQL queries below against
-  `wcet-online-training.bindt.org` to sanity-check `local_chirpvoice_segments` and spotted that
-  every segment in one play burst recorded the identical `creditscharged = 11972.00`,
-  regardless of `charcount` ranging 14 to 434 — and a twice-played segment showed exactly
-  `23944.00` (2× that figure), not some other, charge-based total.
-  ```sql
-  SELECT cmid, seghash, voiceid, speakingrate, wordcount, charcount, cached, playcount,
-         creditscharged, FROM_UNIXTIME(firstplayedat) AS first_played,
-         FROM_UNIXTIME(lastplayedat) AS last_played
-    FROM mdl_local_chirpvoice_segments WHERE cmid = 15 ORDER BY lastplayedat DESC;
-  ```
-- **Root cause** (confirmed by reading the live `server/routes.ts` chirp-tts route directly via
-  the Replit workspace Shell tab, not guessed): the route computes the real per-call charge
-  correctly —
-  ```js
-  const creditsToUse = Math.max(1, Math.ceil((text.length * GOOGLE_COST_PER_CHAR_USD
-    * CHIRP_MARKUP_MULTIPLIER) / PRICE_PER_CREDIT_USD));
-  ```
-  — but its `res.json()` response (both the cache-hit branch and the fresh-synthesis branch)
-  sends two *different* numbers under two separate keys:
-  ```js
-  res.json({ ok: true, audioContent, voice, cacheKey,
-    creditsUsed: result.creditsUsed,   // the real per-call charge, e.g. 1
-    credits: remainingCredits,          // the account's TOTAL BALANCE after the charge
-    cached: false });
-  ```
-  `ajax.php` was reading `$data['credits']` — the balance, not the charge — into
-  `creditscharged`, and `segments::record()` sums it on every play
-  (`classes/segments.php`: `$existing->creditscharged + max(0, $credits)`). Summing successive
-  balance snapshots (which barely move between calls seconds apart) instead of real per-call
-  charges explains both symptoms exactly: near-identical values across very different
-  `charcount`s, and exact doubling for a twice-played segment.
+- **Symptom**: every segment in one play burst recorded the same `creditscharged`, whatever its
+  length, and a segment played twice recorded exactly double.
+- **Root cause**: the service response carries two numbers. `creditsUsed` is the charge for this call;
+  `credits` is the account's remaining balance. `ajax.php` read `credits`, and `segments::record()`
+  sums it on every play.
 - **Fix**: `ajax.php` now reads `$data['creditsUsed']` instead of `$data['credits']`. See the
   correction note on the 1.2.8 entry above — the original 1.2.8 claim that this was already
   confirmed correct was checked against the wrong file (`chirpTtsPersistence.ts`'s
@@ -478,3 +429,6 @@ released**, so its removal needed no upgrade step or live-site migration.
   outside this repo): whether any other caller of this same chirp-tts route elsewhere in the
   lms-labs.com codebase makes the same mistake of treating the response's `credits` field as a
   charge rather than a balance.
+
+## 1.2.12 (2026122413, 24 Dec 2026)
+Notes and comments only. No change to how the plugin works.

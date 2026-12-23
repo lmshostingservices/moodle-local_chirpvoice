@@ -328,9 +328,9 @@ class segments {
             // older sites keep the single wide {scorm_scoes_track} table (userid, scormid,
             // attempt, timemodified all on one row); 4.3+ normalises into {scorm_attempt}
             // (userid, scormid, attempt -- no timestamp) joined to {scorm_scoes_value}
-            // (attemptid, timemodified -- no scormid). Confirmed live on a real 4.3+ site
-            // (wcet-online-training.bindt.org, 23 Dec 2026): {scorm_scoes_track} does not
-            // exist there at all -- querying it is a fatal DB error, not an empty result, so
+            // (attemptid, timemodified -- no scormid). On 4.3+
+            // {scorm_scoes_track} does not exist at all -- querying it is a fatal DB error, not an empty
+            // result, so
             // this MUST branch on which table actually exists rather than assume either one.
             // Wrapped in try/catch regardless: a played-count column is a nice-to-have, and
             // must never be able to take the whole coverage report down with it.
